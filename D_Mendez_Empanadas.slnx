@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="D_Mendez_Empanadas.Data/D_Mendez_Empanadas.Data.csproj" />
+  <Project Path="D_Mendez_Empanadas.Test/D_Mendez_Empanadas.Test.csproj" />
+  <Project Path="D_Mendez_Empanadas.Web/D_Mendez_Empanadas.Web.csproj" />
+</Solution>

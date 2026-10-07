@@ -1,0 +1,6 @@
+@D_Mendez_Empanadas.Web_HostAddress = http://localhost:5028
+
+GET {{D_Mendez_Empanadas.Web_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
