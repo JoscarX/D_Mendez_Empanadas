@@ -1,4 +1,4 @@
-﻿using D_Mendez_Empanadas.Data.Context;
+using D_Mendez_Empanadas.Data.Context;
 using D_Mendez_Empanadas.Data.Entities;
 using D_Mendez_Empanadas.Data.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -23,7 +23,7 @@ namespace D_Mendez_Empanadas.Data.Repositories
             return entities;
         }
 
-        public async Task<TestEntity> GetTestEntityById(string id)
+        public async Task<TestEntity?> GetTestEntityById(string id)
         {
             var entityFound = await _context.TestEntity.Where(e => e.IdTest == id).FirstOrDefaultAsync();
 

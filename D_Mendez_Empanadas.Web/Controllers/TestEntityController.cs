@@ -1,4 +1,4 @@
-﻿using D_Mendez_Empanadas.Data.Entities;
+using D_Mendez_Empanadas.Data.Entities;
 using D_Mendez_Empanadas.Data.Interfaces;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -24,9 +24,9 @@ namespace D_Mendez_Empanadas.Web.Controllers
                 var entities = await _repository.GetAllTestEntity();
                 return Ok(entities);
             }
-            catch (Exception ex)
+            catch (Exception)
             {
-                return BadRequest(ex.Message);
+                return BadRequest("No fue posible procesar la solicitud.");
             }
         }
 
@@ -38,9 +38,9 @@ namespace D_Mendez_Empanadas.Web.Controllers
                 var entity = await _repository.GetTestEntityById(id);
                 return Ok(entity);
             }
-            catch (Exception ex) 
+            catch (Exception)
             {
-                return BadRequest(ex.Message);
+                return BadRequest("No fue posible procesar la solicitud.");
             }
         }
 
@@ -52,9 +52,9 @@ namespace D_Mendez_Empanadas.Web.Controllers
                 var result = await _repository.SetTestEntity(obj);
                 return Ok(result);
             }
-            catch(Exception ex)
+            catch (Exception)
             {
-                return BadRequest(ex.Message);
+                return BadRequest("No fue posible procesar la solicitud.");
             }
         }
 
