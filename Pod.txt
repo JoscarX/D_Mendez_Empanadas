@@ -242,10 +242,60 @@ Pod::Spec.new do |s|
   
 end
 
-xcodebuild -list -project ../core-library-ios/BPDCoreLibrary.xcodeproj
+Last login: Thu Dec  3 10:01:13 on ttys005
+joscarmota@U52889-MAC app-popular-ios % xcodebuild -list -project ../core-library-ios/BPDCoreLibrary.xcodeproj
 
-xcodebuild -showBuildSettings \
+Command line invocation:
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -list -project ../core-library-ios/BPDCoreLibrary.xcodeproj
+
+Resolve Package Graph
+
+
+Resolved source packages:
+  SQLite.swift: /Users/joscarmota/Downloads/checkouts/SQLite.swift @ local
+  Alamofire: /Users/joscarmota/Downloads/checkouts/Alamofire @ local
+  TrustKit: /Users/joscarmota/Downloads/checkouts/TrustKit @ local
+
+Information about project "BPDCoreLibrary":
+    Targets:
+        BPDCoreLibrary
+        BPDCoreLibraryTests
+        CreateCLXCFramework
+
+    Build Configurations:
+        Debug
+        Release
+
+    If no build configuration is specified and -scheme is not passed then "Release" is used.
+
+    Schemes:
+        Alamofire
+        AlamofireDynamic
+        BPDCoreLibrary
+        CreateCLXCFramework
+        SQLite
+        SQLite-Dynamic
+        TrustKit
+        TrustKitDynamic
+        TrustKitStatic
+
+joscarmota@U52889-MAC app-popular-ios % xcodebuild -showBuildSettings \
 -project ../core-library-ios/BPDCoreLibrary.xcodeproj \
 -target BPDCoreLibrary | grep -E 'MACH_O_TYPE|PRODUCT_NAME|PRODUCT_MODULE_NAME|SKIP_INSTALL|DEFINES_MODULE'
 
-find ../core-library-ios -name "Package.resolved"
+    DEFINES_MODULE = YES
+    FULL_PRODUCT_NAME = BPDCoreLibrary.framework
+    INSTALLAPI_IGNORE_SKIP_INSTALL = YES
+    MACH_O_TYPE = mh_dylib
+    PRODUCT_MODULE_NAME = BPDCoreLibrary
+    PRODUCT_NAME = BPDCoreLibrary
+    SKIP_INSTALL = YES
+joscarmota@U52889-MAC app-popular-ios % find ../core-library-ios -name "Package.resolved"
+
+joscarmota@U52889-MAC app-popular-ios % find ../core-library-ios -name "*.xcframework"
+
+../core-library-ios/RSAMobileCollectionSDK.xcframework
+../core-library-ios/Pods/Dynatrace/XCFramework/Dynatrace.xcframework
+../core-library-ios/Pods/PinkButton/XCFramework/PinkButton.xcframework
+../core-library-ios/Pods/Realm/core/realm-monorepo.xcframework
+joscarmota@U52889-MAC app-popular-ios % 
