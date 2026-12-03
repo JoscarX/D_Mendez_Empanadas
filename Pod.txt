@@ -241,3 +241,5 @@ Pod::Spec.new do |s|
   end
   
 end
+
+curl -I "http://10.96.46.115:8081/repository/corelibrary-ios/releases/bpdcorelibrary/2.0.1/BPDCoreLibrary-2.0.1-xcframework.zip"
