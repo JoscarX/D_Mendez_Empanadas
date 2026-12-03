@@ -242,4 +242,6 @@ Pod::Spec.new do |s|
   
 end
 
-curl -s "http://10.96.46.115:8081/service/rest/v1/search/assets?repository=corelibrary-ios" | python3 -m json.tool
+find ../core-library-ios -name "*.xcframework"
+
+curl -s "http://10.96.46.115:8081/service/rest/v1/search/assets?name=*BPDCoreLibrary*" | python3 -m json.tool
