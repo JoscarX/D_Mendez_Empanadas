@@ -179,6 +179,8 @@ pre_install do |_installer|
   end
 end
 
+
+
 post_install do |installer|
   configure_pods(installer)
   patch_grpc(installer)
@@ -196,10 +198,46 @@ post_integrate do |_installer|
   end
 end
 
-Last login: Thu Dec  3 09:22:04 on ttys001
-joscarmota@U52889-MAC app-popular-ios % pod install                           
-/Users/joscarmota/.cocoapods/repos-art/cocoapods-identy-finger/.artpodrc
-Analyzing dependencies
-[!] The `BPDCoreLibrary` pod failed to validate due to 1 error:
-    - ERROR | version: A version is required.
+# NEXUS_ARTIFACT_URL is injected by jenkins
+# NEXUS_ARTIFACT_URL FORMAT => http://10.96.46.115:8081/repository/corelibrary-ios/releases\rc|snapshots/bpdcorelibrary/2.0.1(-RC|-SNAPSHOT)/BPDCoreLibrary-2.0.1(-RC|-SNAPSHOT)-xcframework.zip
 
+Pod::Spec.new do |s|
+  url                = `echo ${NEXUS_ARTIFACT_URL}`.strip!
+  version            = `echo ${NEXUS_ARTIFACT_URL} | cut -d "/" -f8`.strip!
+  s.name             = 'BPDCoreLibrary'
+  s.version          = version
+  s.summary          = 'CoreLibrary serves as a collection of modules that implements BPD APIs'
+
+# This description is used to generate tags and improve search results.
+#   * Think: What does it do? Why did you write it? What is the focus?
+#   * Try to keep it short, snappy and to the point.
+#   * Write the description between the DESC delimiters below.
+#   * Finally, don't worry about the indent, CocoaPods strips it!
+
+  s.homepage         = 'http://cohvsappbit01.corp.popular.local:7999/bam/core-library-ios.git'
+  s.license          = { :type => 'MIT', :file => 'LICENSE' }
+  s.author           = { 'edcontreras' => 'edcontreras@baufest.com' }
+  s.source           = { :http=> url }
+
+  s.ios.deployment_target = '16.0'
+  s.swift_version = '5.8.0'
+  s.cocoapods_version = '>= 1.12.1'
+  s.compiler_flags = '-DOS_OBJECT_USE_OBJC=1'
+  s.libraries  = 'c++' , 'compression' , 'z'
+  s.requires_arc = true
+  s.default_subspec = 'CoreLibraryXCframework'
+
+  s.subspec 'CoreLibraryXCframework' do |sp|
+    sp.platform = :ios , "16.0"
+    sp.ios.vendored_frameworks = 'XCFramework/BPDCoreLibrary.xcframework'
+    sp.dependency 'BPDCoreLibrary/RSAMobileCollectionXCFramework'
+    sp.dependency 'Dynatrace', '8.343.2.1009'
+    sp.dependency 'PinkButton', '1.21.7-SNAPSHOT'
+  end
+
+  s.subspec 'RSAMobileCollectionXCFramework' do |sp|
+    sp.platform = :ios , "16.0"
+    sp.ios.vendored_frameworks = 'XCFramework/RSAMobileCollectionSDK.xcframework'
+  end
+  
+end
