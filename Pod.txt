@@ -248,10 +248,59 @@ end
 
 
 
+Last login: Thu Dec  3 10:03:52 on ttys006
+joscarmota@U52889-MAC app-popular-ios % ls -la ../core-library-ios | grep -E 'Podfile|xcworkspace|xcodeproj'
 
-ls -la ../core-library-ios | grep -E 'Podfile|xcworkspace|xcodeproj'
+drwxr-xr-x@  6 joscarmota  staff    192 Dec  1 11:25 BPDCoreLibrary.xcodeproj
+drwxr-xr-x@  5 joscarmota  staff    160 Dec  1 09:27 BPDCoreLibrary.xcworkspace
+-rw-r--r--@  1 joscarmota  staff   1103 Dec  1 09:48 Podfile
+-rw-r--r--@  1 joscarmota  staff   1009 Dec  1 09:26 Podfile.lock
+joscarmota@U52889-MAC app-popular-ios % cat ../core-library-ios/Podfile
 
+platform :ios, '16.0'
 
-cat ../core-library-ios/Podfile
+# Override Realm's core download base URL to point to your private Nexus mirror.
+# The script builds the full URL as: ${REALM_BASE_URL}/<version>/cocoa/realm-monorepo-xcframework-<version>.tar.xz
+# Make sure your Nexus proxy/hosted repo mirrors that same path structure.
+ENV['REALM_BASE_URL'] = 'http://10.96.46.115:8081/repository/devops-tools/cocoapods/realm-monorepo-xcframework'
 
-cat SSC-Container.xcworkspace/contents.xcworkspacedata
+source 'http://10.96.46.115:8081/repository/global-cocoapods/'
+source 'https://bitbucket.org/grupopopular/cocoapods-specs.git'
+
+target 'BPDCoreLibrary' do
+  # Comment the next line if you don't want to use dynamic frameworks
+  use_frameworks! :linkage => :static
+
+  # Pods for BPDCoreLibrary
+  pod 'Dynatrace', '8.343.2.1009'
+  pod 'RealmSwift', '10.54.6'
+  pod 'PinkButton', '1.21.7-SNAPSHOT'
+  target 'BPDCoreLibraryTests' do
+    pod 'RealmSwift', '10.54.6'
+    # Pods for testing
+  end
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |t|
+    t.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+    end
+  end
+end
+joscarmota@U52889-MAC app-popular-ios % cat SSC-Container.xcworkspace/contents.xcworkspacedata
+
+<?xml version="1.0" encoding="UTF-8"?>
+<Workspace
+   version = "1.0">
+   <FileRef
+      location = "group:SSC-Container.xcodeproj">
+   </FileRef>
+   <FileRef
+      location = "group:Pods/Pods.xcodeproj">
+   </FileRef>
+   <FileRef
+      location = "group:../core-library-ios/BPDCoreLibrary.xcodeproj">
+   </FileRef>
+</Workspace>
+joscarmota@U52889-MAC app-popular-ios % 
