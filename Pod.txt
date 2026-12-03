@@ -242,4 +242,4 @@ Pod::Spec.new do |s|
   
 end
 
-curl -I "http://10.96.46.115:8081/repository/corelibrary-ios/releases/bpdcorelibrary/2.0.1/BPDCoreLibrary-2.0.1-xcframework.zip"
+curl -s "http://10.96.46.115:8081/service/rest/v1/search/assets?repository=corelibrary-ios" | python3 -m json.tool
