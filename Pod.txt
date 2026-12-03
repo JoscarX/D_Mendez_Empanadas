@@ -1,5 +1,3 @@
-platform :ios, '16.0'
-
 require 'fileutils'
 require 'pathname'
 require 'tmpdir'
@@ -16,6 +14,8 @@ APP_TARGET = 'SSC-SSC-Container'
 CORE_TARGET = 'BPDCoreLibrary'
 ROOT_DIR = File.expand_path(__dir__)
 IOS_VERSION = '16.0'
+
+platform :ios, IOS_VERSION
 TEAM = 'W5TFD68NTA'
 APP_TARGETS = [APP_TARGET, 'SSC-SSC-ContainerUnitTest', 'SSC-SSC-ContainerTests'].freeze
 
@@ -140,7 +140,9 @@ def patch_grpc(installer)
   end
   fail_install('RE2 sources incomplete') unless sources.all? { |path| File.file?(path) }
   sources.each do |path|
-    ref = project.files.find { |file| canonical(file.real_path) == canonical(path) && !canonical(path).nil? }
+    source_path = canonical(path)
+    fail_install("Cannot resolve RE2 source: #{path}") unless source_path
+    ref = project.files.find { |file| canonical(file.real_path) == source_path }
     ref ||= project.main_group.new_reference(Pathname.new(path), :project)
     target.source_build_phase.add_file_reference(ref, true)
   end
@@ -187,7 +189,7 @@ def integrate_core
   fail_install('Application or Core target missing') unless app_target && core_target
   product = core_target.product_reference
   fail_install('Core product missing') unless product
-  types = core_target.resolved_build_setting('MACH_O_TYPE', true).values.compact.uniq
+  types = core_target.resolved_build_setting('MACH_O_TYPE', true).values.map { |value| value.to_s.strip }.reject(&:empty?).uniq
   if core_target.product_type == 'com.apple.product-type.library.static'
     dynamic = false
   elsif core_target.product_type == 'com.apple.product-type.framework' && types == ['staticlib']
@@ -198,7 +200,11 @@ def integrate_core
     fail_install("Unsupported or ambiguous Core product type: #{types.inspect}")
   end
   before = Marshal.dump(app.to_hash)
-  refs = app.files.select { |f| f.path.to_s.end_with?('.xcodeproj') && canonical(f.real_path) == canonical(core.path) }
+  core_path = canonical(core.path)
+  fail_install('Cannot resolve Core project path') unless core_path
+  refs = app.files.select do |file|
+    file.path.to_s.end_with?('.xcodeproj') && canonical(file.real_path) == core_path
+  end
   fail_install('Multiple Core project references; review in Xcode') if refs.size > 1
   ref = refs.first || app.main_group.new_reference(core.path, :project)
   proxies = Array(ref.file_reference_proxies).select { |p| p.remote_ref && p.remote_ref.remote_global_id_string == product.uuid }
@@ -206,7 +212,11 @@ def integrate_core
   proxy = proxies.first
   links = app_target.frameworks_build_phase.files.select { |f| f.file_ref && f.file_ref.path == proxy.path }
   migrate_core_links(app_target.frameworks_build_phase, links, proxy)
-  dependencies = app_target.dependencies.select { |d| d.target_proxy && d.target_proxy.remote_info == CORE_TARGET }
+  dependencies = app_target.dependencies.select do |dependency|
+    target_proxy = dependency.target_proxy
+    target_proxy && (target_proxy.remote_info == CORE_TARGET ||
+      (target_proxy.container_portal == ref.uuid && target_proxy.remote_global_id_string == core_target.uuid))
+  end
   fail_install('Legacy or duplicate Core target dependency') if dependencies.size > 1 || dependencies.any? { |d| d.target_proxy.container_portal != ref.uuid || d.target_proxy.remote_global_id_string != core_target.uuid }
   app_target.add_dependency(core_target) if dependencies.empty?
   matching = app_target.dependencies.select do |d|
@@ -245,12 +255,11 @@ def integrate_core
       compatibility_settings(settings)
       settings['DEVELOPMENT_TEAM'] ||= TEAM
       settings['CODE_SIGN_STYLE'] ||= 'Automatic'
-      %w[FRAMEWORK_SEARCH_PATHS LIBRARY_SEARCH_PATHS SWIFT_INCLUDE_PATHS OTHER_LDFLAGS].each do |key|
-        append_setting(settings, key) if settings.key?(key)
-      end
       next unless target.name == APP_TARGET
       append_setting(settings, 'FRAMEWORK_SEARCH_PATHS', '$(BUILT_PRODUCTS_DIR)')
-      append_setting(settings, 'LIBRARY_SEARCH_PATHS', '$(BUILT_PRODUCTS_DIR)')
+      if core_target.product_type == 'com.apple.product-type.library.static'
+        append_setting(settings, 'LIBRARY_SEARCH_PATHS', '$(BUILT_PRODUCTS_DIR)')
+      end
       append_setting(settings, 'GCC_PREPROCESSOR_DEFINITIONS', 'SSKeychain=BPDKeychain')
     end
   end
@@ -260,7 +269,13 @@ def integrate_core
     log("Project backup: #{backup}")
     begin
       app.save
-      Xcodeproj::Project.open(app.path)
+      reopened = Xcodeproj::Project.open(app.path)
+      saved_target = reopened.targets.find { |target| target.name == APP_TARGET }
+      fail_install('Application target missing after save') unless saved_target
+      saved_links = saved_target.frameworks_build_phase.files.select do |file|
+        file.file_ref && file.file_ref.uuid == proxy.uuid
+      end
+      fail_install('Core link not preserved after save') unless saved_links.size == 1
     rescue StandardError
       FileUtils.cp(backup, File.join(app.path.to_s, 'project.pbxproj'))
       raise
@@ -270,297 +285,10 @@ def integrate_core
 end
 
 pre_install do |_installer|
-  open_projects
-end
-
-post_install do |installer|
-  configure_pods(installer)
-  patch_grpc(installer)
-  patch_firestore(installer)
-end
-
-post_integrate do |_installer|
-  integrate_core
-  if ENV['SSC_RESOLVE_SPM'] == '1' && ENV['SSC_SKIP_SPM'] != '1'
-    Dir.chdir(ROOT_DIR) do
-      log('Resolving existing Swift Packages')
-      fail_install('Swift Package resolution failed') unless system('xcodebuild', '-resolvePackageDependencies', '-workspace', 'SSC-Container.xcworkspace', '-scheme', APP_TARGET)
-    end
-  end
-end
-platform :ios, '16.0'
-
-require 'fileutils'
-require 'pathname'
-require 'tmpdir'
-require 'xcodeproj'
-
-workspace 'SSC-Container.xcworkspace'
-source 'http://10.96.46.115:8081/repository/global-cocoapods/'
-source 'https://bitbucket.org/grupopopular/cocoapods-specs.git'
-plugin 'cocoapods-art', :sources => ['cocoapods-identy-finger']
-
-APP_PROJECT = 'SSC-Container.xcodeproj'
-CORE_PROJECT = '../core-library-ios/BPDCoreLibrary.xcodeproj'
-APP_TARGET = 'SSC-SSC-Container'
-CORE_TARGET = 'BPDCoreLibrary'
-ROOT_DIR = File.expand_path(__dir__)
-IOS_VERSION = '16.0'
-TEAM = 'W5TFD68NTA'
-APP_TARGETS = [APP_TARGET, 'SSC-SSC-ContainerUnitTest', 'SSC-SSC-ContainerTests'].freeze
-
-use_frameworks! :linkage => :static
-
-def shared_pods
-  pod 'Firebase/Core', '8.15.0'
-  pod 'Firebase/Crashlytics', '8.15.0'
-  pod 'Firebase/RemoteConfig', '8.15.0'
-  pod 'Firebase/Messaging', '8.15.0'
-  pod 'FirebaseAuth', '8.15.0'
-  pod 'FirebaseDynamicLinks', '8.15.0'
-  pod 'FirebaseFirestore', '8.15.0'
-  pod 'Firebase/Analytics', '8.15.0'
-  pod 'SDWebImageWebPCoder', '0.9.0'
-  pod 'SVGKit'
-  pod 'CocoaLumberjack'
-  pod 'Kingfisher', '7.8.1'
-  pod 'Identy', '7.1.1'
-  pod 'Messaging-InApp-Core', '1.8.0'
-  pod 'BlueRSA', '1.0.200'
-  pod 'Qualtrics', '2.36.0'
-  pod 'EasyTipView', '2.0.4'
-  pod 'SwiftJWT'
-  pod 'Singular-SDK'
-  pod 'SwiftyJSON', '5.0.2'
-end
-
-APP_TARGETS.each do |name|
-  target name do
-    project APP_PROJECT
-    shared_pods
-  end
-end
-
-target CORE_TARGET do
-  project CORE_PROJECT
-  pod 'Dynatrace', '8.343.2.1009'
-  pod 'RealmSwift', '10.54.6', :modular_headers => true
-  pod 'Realm', '10.54.6', :modular_headers => true
-end
-
-def fail_install(message)
-  raise Pod::Informative, "[SSC] #{message}"
-end
-
-def log(message)
-  Pod::UI.puts "[SSC] #{message}"
-end
-
-def append_setting(settings, key, *values)
-  current = settings[key]
-  if current.is_a?(String)
-    additions = (['$(inherited)'] + values).reject { |v| current.split.include?(v) }
-    settings[key] = ([current] + additions).join(' ') unless additions.empty?
-  else
-    settings[key] = (['$(inherited)'] + Array(current) + values).uniq
-  end
-end
-
-def compatibility_settings(settings)
-  settings['IPHONEOS_DEPLOYMENT_TARGET'] = IOS_VERSION
-  settings['CLANG_ENABLE_MODULES'] = 'YES'
-  settings['ENABLE_DEBUG_DYLIB'] = 'NO'
-  settings['MERGEABLE_LIBRARY'] = 'NO'
-  settings['MERGED_BINARY_TYPE'] = 'none'
-end
-
-def remove_invalid_flag(value)
-  if value.is_a?(Array)
-    value.reject { |flag| flag.include?('GCC_WARN_INHIBIT_ALL_WARNINGS') }
-  else
-    value.gsub(/\S*GCC_WARN_INHIBIT_ALL_WARNINGS\S*/, '')
-  end
-end
-
-def configure_pods(installer)
-  installer.pods_project.targets.each do |target|
-    target.build_configurations.each do |config|
-      settings = config.build_settings
-      compatibility_settings(settings)
-      if target.respond_to?(:product_type) && %w[com.apple.product-type.bundle com.apple.product-type.library.static].include?(target.product_type)
-        settings['CODE_SIGNING_ALLOWED'] = 'NO'
-        %w[DEVELOPMENT_TEAM CODE_SIGN_STYLE CODE_SIGN_IDENTITY PROVISIONING_PROFILE_SPECIFIER PROVISIONING_PROFILE].each { |key| settings.delete(key) }
-      end
-      if target.name.include?('CocoaLumberjack')
-        settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
-        settings['CLANG_WARN_NON_MODULAR_INCLUDE_IN_FRAMEWORK_MODULE'] = 'NO'
-      end
-      %w[OTHER_CFLAGS OTHER_CPLUSPLUSFLAGS].each do |key|
-        settings[key] = remove_invalid_flag(settings[key]) if settings[key]
-      end
-    end
-    next unless target.respond_to?(:source_build_phase) && target.source_build_phase
-    target.source_build_phase.files.each do |file|
-      next unless file.settings && file.settings['COMPILER_FLAGS']
-      file.settings['COMPILER_FLAGS'] = remove_invalid_flag(file.settings['COMPILER_FLAGS'])
-    end
-  end
-end
-
-def canonical(path)
-  File.realpath(path.to_s)
-rescue SystemCallError
-  nil
-end
-
-def patch_grpc(installer)
-  project = installer.pods_project
-  target = project.targets.find { |t| t.name == 'gRPC-Core' }
-  return unless target
-  third_party = File.join(installer.sandbox.root.to_s, 'gRPC-Core', 'third_party')
-  sources = %w[re2.cc stringpiece.cc].map { |name| File.join(third_party, 're2', 're2', name) }
-  unless sources.all? { |path| File.file?(path) }
-    FileUtils.mkdir_p(third_party)
-    Dir.mktmpdir('ssc-re2') do |dir|
-      archive = File.join(dir, 're2.zip')
-      url = 'http://10.96.46.115:8081/repository/zip-repo/cocoapods/re2.zip'
-      fail_install('RE2 download failed') unless system('curl', '-fSL', '--retry', '3', '--connect-timeout', '15', '--max-time', '180', url, '-o', archive)
-      fail_install('RE2 extraction failed') unless system('unzip', '-qo', archive, '-d', third_party)
-    end
-  end
-  fail_install('RE2 sources incomplete') unless sources.all? { |path| File.file?(path) }
-  sources.each do |path|
-    ref = project.files.find { |file| canonical(file.real_path) == canonical(path) && !canonical(path).nil? }
-    ref ||= project.main_group.new_reference(Pathname.new(path), :project)
-    target.source_build_phase.add_file_reference(ref, true)
-  end
-end
-
-def patch_firestore(installer)
-  path = File.join(installer.sandbox.root.to_s, 'FirebaseFirestore/Firestore/Source/API/FIRFirestoreSettings.mm')
-  return unless File.file?(path)
-  original = File.read(path)
-  updated = original.gsub('ABSL_CONST_INIT extern "C" const int64_t kFIRFirestoreCacheSizeUnlimited =', 'extern "C" const int64_t kFIRFirestoreCacheSizeUnlimited =')
-  return if original == updated
-  File.chmod(File.stat(path).mode | 0200, path)
-  File.write(path, updated)
-end
-
-def open_projects
-  [APP_PROJECT, CORE_PROJECT].map do |relative|
+  [APP_PROJECT, CORE_PROJECT].each do |relative|
     path = File.expand_path(relative, ROOT_DIR)
     fail_install("Missing project: #{path}") unless File.file?(File.join(path, 'project.pbxproj'))
-    Xcodeproj::Project.open(path)
   end
-end
-
-def migrate_core_links(phase, links, proxy)
-  legacy = links.reject { |file| file.file_ref == proxy }
-  legacy.each do |file|
-    ref = file.file_ref
-    unless ref.is_a?(Xcodeproj::Project::Object::PBXFileReference) &&
-           ref.source_tree == 'BUILT_PRODUCTS_DIR' && ref.path == proxy.path
-      fail_install("Unrecognized Core reference in #{phase.display_name}: #{ref.uuid}")
-    end
-  end
-  fail_install("Multiple Core links in #{phase.display_name}; review in Xcode") if links.size > 1
-  legacy.each do |file|
-    file.file_ref = proxy
-    log("Migrated Core build file in #{phase.display_name} to product proxy")
-  end
-end
-
-def integrate_core
-  app, core = open_projects
-  app_target = app.targets.find { |t| t.name == APP_TARGET }
-  core_target = core.targets.find { |t| t.name == CORE_TARGET }
-  fail_install('Application or Core target missing') unless app_target && core_target
-  product = core_target.product_reference
-  fail_install('Core product missing') unless product
-  types = core_target.resolved_build_setting('MACH_O_TYPE', true).values.compact.uniq
-  if core_target.product_type == 'com.apple.product-type.library.static'
-    dynamic = false
-  elsif core_target.product_type == 'com.apple.product-type.framework' && types == ['staticlib']
-    dynamic = false
-  elsif core_target.product_type == 'com.apple.product-type.framework' && (types.empty? || types == ['mh_dylib'])
-    dynamic = true
-  else
-    fail_install("Unsupported or ambiguous Core product type: #{types.inspect}")
-  end
-  before = Marshal.dump(app.to_hash)
-  refs = app.files.select { |f| f.path.to_s.end_with?('.xcodeproj') && canonical(f.real_path) == canonical(core.path) }
-  fail_install('Multiple Core project references; review in Xcode') if refs.size > 1
-  ref = refs.first || app.main_group.new_reference(core.path, :project)
-  proxies = Array(ref.file_reference_proxies).select { |p| p.remote_ref && p.remote_ref.remote_global_id_string == product.uuid }
-  fail_install('Core product proxy missing or ambiguous; review cross-project reference in Xcode') unless proxies.size == 1
-  proxy = proxies.first
-  links = app_target.frameworks_build_phase.files.select { |f| f.file_ref && f.file_ref.path == proxy.path }
-  migrate_core_links(app_target.frameworks_build_phase, links, proxy)
-  dependencies = app_target.dependencies.select { |d| d.target_proxy && d.target_proxy.remote_info == CORE_TARGET }
-  fail_install('Legacy or duplicate Core target dependency') if dependencies.size > 1 || dependencies.any? { |d| d.target_proxy.container_portal != ref.uuid || d.target_proxy.remote_global_id_string != core_target.uuid }
-  app_target.add_dependency(core_target) if dependencies.empty?
-  matching = app_target.dependencies.select do |d|
-    p = d.target_proxy
-    p && p.container_portal == ref.uuid && p.remote_global_id_string == core_target.uuid
-  end
-  fail_install('Core target dependency was not created correctly') unless matching.size == 1
-  app_target.frameworks_build_phase.add_file_reference(proxy, true) if links.empty?
-  embeds = app_target.copy_files_build_phases.flat_map { |phase| phase.files.select { |f| f.file_ref && f.file_ref.path == proxy.path }.map { |f| [phase, f] } }
-  fail_install('Multiple Core embeds or invalid destination; review in Xcode') if embeds.size > 1 || embeds.any? { |phase, _| phase.dst_subfolder_spec.to_s != '10' }
-  embeds.each { |phase, file| migrate_core_links(phase, [file], proxy) }
-  if dynamic
-    if embeds.empty?
-      phase = app_target.copy_files_build_phases.find { |p| p.name == 'Embed Frameworks' && p.dst_subfolder_spec.to_s == '10' }
-      unless phase
-        phase = app_target.new_copy_files_build_phase('Embed Frameworks')
-        phase.dst_subfolder_spec = '10'
-        phase.dst_path = ''
-      end
-      file = phase.add_file_reference(proxy, true)
-    else
-      file = embeds.first.last
-    end
-    fail_install('Core embed build file missing') unless file
-    settings = (file.settings || {}).dup
-    settings['ATTRIBUTES'] = (Array(settings['ATTRIBUTES']) + %w[CodeSignOnCopy RemoveHeadersOnCopy]).uniq
-    file.settings = settings
-  elsif !embeds.empty?
-    embeds.each { |phase, file| file.remove_from_project }
-    log('Removed Core-only embed for static product')
-  end
-  app.targets.each do |target|
-    next unless APP_TARGETS.include?(target.name)
-    target.build_configurations.each do |config|
-      settings = config.build_settings
-      compatibility_settings(settings)
-      settings['DEVELOPMENT_TEAM'] ||= TEAM
-      settings['CODE_SIGN_STYLE'] ||= 'Automatic'
-      %w[FRAMEWORK_SEARCH_PATHS LIBRARY_SEARCH_PATHS SWIFT_INCLUDE_PATHS OTHER_LDFLAGS].each do |key|
-        append_setting(settings, key) if settings.key?(key)
-      end
-      next unless target.name == APP_TARGET
-      append_setting(settings, 'FRAMEWORK_SEARCH_PATHS', '$(BUILT_PRODUCTS_DIR)')
-      append_setting(settings, 'LIBRARY_SEARCH_PATHS', '$(BUILT_PRODUCTS_DIR)')
-      append_setting(settings, 'GCC_PREPROCESSOR_DEFINITIONS', 'SSKeychain=BPDKeychain')
-    end
-  end
-  if before != Marshal.dump(app.to_hash)
-    backup = File.join(Dir.tmpdir, "ssc-project-#{Process.pid}-#{Time.now.to_i}.pbxproj")
-    FileUtils.cp(File.join(app.path.to_s, 'project.pbxproj'), backup)
-    log("Project backup: #{backup}")
-    begin
-      app.save
-      Xcodeproj::Project.open(app.path)
-    rescue StandardError
-      FileUtils.cp(backup, File.join(app.path.to_s, 'project.pbxproj'))
-      raise
-    end
-  end
-  log('Core integration validated')
-end
-
-pre_install do |_installer|
-  open_projects
 end
 
 post_install do |installer|
@@ -574,18 +302,9 @@ post_integrate do |_installer|
   if ENV['SSC_RESOLVE_SPM'] == '1' && ENV['SSC_SKIP_SPM'] != '1'
     Dir.chdir(ROOT_DIR) do
       log('Resolving existing Swift Packages')
-      fail_install('Swift Package resolution failed') unless system('xcodebuild', '-resolvePackageDependencies', '-workspace', 'SSC-Container.xcworkspace', '-scheme', APP_TARGET)
+      unless system('xcodebuild', '-resolvePackageDependencies', '-workspace', 'SSC-Container.xcworkspace', '-scheme', APP_TARGET)
+        Pod::UI.warn('[SSC] Swift Package resolution failed; CocoaPods integration has completed. Resolve packages separately in Xcode.')
+      end
     end
   end
 end
-
-
-
-[!] Invalid `Podfile` file: The target `Pods` already has a platform set..
-
- #  from /Users/joscarmota/Desktop/Remesas/app-popular-ios/Podfile:291
- #  -------------------------------------------
- #  end
- >  platform :ios, '16.0'
- #  
- #  -------------------------------------------
