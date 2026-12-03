@@ -8,14 +8,12 @@ source 'https://bitbucket.org/grupopopular/cocoapods-specs.git'
 plugin 'cocoapods-art', :sources => ['cocoapods-identy-finger']
 
 APP_PROJECT = 'SSC-Container.xcodeproj'
-CORE_PROJECT = '../core-library-ios/BPDCoreLibrary.xcodeproj'
+CORE_PATH = '../core-library-ios'
 APP_TARGET = 'SSC-SSC-Container'
-CORE_TARGET = 'BPDCoreLibrary'
 ROOT_DIR = File.expand_path(__dir__)
 IOS_VERSION = '16.0'
 
 platform :ios, IOS_VERSION
-APP_TARGETS = [APP_TARGET, 'SSC-SSC-ContainerUnitTest', 'SSC-SSC-ContainerTests'].freeze
 
 use_frameworks! :linkage => :static
 
@@ -42,18 +40,24 @@ def shared_pods
   pod 'SwiftyJSON', '5.0.2'
 end
 
-APP_TARGETS.each do |name|
-  target name do
-    project APP_PROJECT
-    shared_pods
+core_spec = File.expand_path(File.join(CORE_PATH, 'BPDCoreLibrary.podspec'), ROOT_DIR)
+raise Pod::Informative, "Missing local Core podspec: #{core_spec}" unless File.file?(core_spec)
+
+target APP_TARGET do
+  project APP_PROJECT
+  shared_pods
+  pod 'BPDCoreLibrary', :path => CORE_PATH
+  pod 'RealmSwift', '10.54.6', :modular_headers => true
+  pod 'Realm', '10.54.6', :modular_headers => true
+
+  target 'SSC-SSC-ContainerUnitTest' do
+    inherit! :search_paths
   end
 end
 
-target CORE_TARGET do
-  project CORE_PROJECT
-  pod 'Dynatrace', '8.343.2.1009'
-  pod 'RealmSwift', '10.54.6', :modular_headers => true
-  pod 'Realm', '10.54.6', :modular_headers => true
+target 'SSC-SSC-ContainerTests' do
+  project APP_PROJECT
+  shared_pods
 end
 
 def fail_install(message)
@@ -167,10 +171,9 @@ def patch_firestore(installer)
   File.write(path, updated)
 end
 
-# The native Core dependency must already be configured in Xcode.
 # No custom writes to either client project or workspace.
 pre_install do |_installer|
-  [APP_PROJECT, CORE_PROJECT].each do |relative|
+  [APP_PROJECT].each do |relative|
     path = File.expand_path(relative, ROOT_DIR)
     fail_install("Missing project: #{path}") unless File.file?(File.join(path, 'project.pbxproj'))
   end
