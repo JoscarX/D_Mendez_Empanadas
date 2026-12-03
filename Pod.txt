@@ -578,3 +578,14 @@ post_integrate do |_installer|
     end
   end
 end
+
+
+
+[!] Invalid `Podfile` file: The target `Pods` already has a platform set..
+
+ #  from /Users/joscarmota/Desktop/Remesas/app-popular-ios/Podfile:291
+ #  -------------------------------------------
+ #  end
+ >  platform :ios, '16.0'
+ #  
+ #  -------------------------------------------
