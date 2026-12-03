@@ -195,3 +195,11 @@ post_integrate do |_installer|
     end
   end
 end
+
+Last login: Thu Dec  3 09:22:04 on ttys001
+joscarmota@U52889-MAC app-popular-ios % pod install                           
+/Users/joscarmota/.cocoapods/repos-art/cocoapods-identy-finger/.artpodrc
+Analyzing dependencies
+[!] The `BPDCoreLibrary` pod failed to validate due to 1 error:
+    - ERROR | version: A version is required.
+
