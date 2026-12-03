@@ -242,6 +242,10 @@ Pod::Spec.new do |s|
   
 end
 
-find ../core-library-ios -name "*.xcframework"
+xcodebuild -list -project ../core-library-ios/BPDCoreLibrary.xcodeproj
 
-curl -s "http://10.96.46.115:8081/service/rest/v1/search/assets?name=*BPDCoreLibrary*" | python3 -m json.tool
+xcodebuild -showBuildSettings \
+-project ../core-library-ios/BPDCoreLibrary.xcodeproj \
+-target BPDCoreLibrary | grep -E 'MACH_O_TYPE|PRODUCT_NAME|PRODUCT_MODULE_NAME|SKIP_INSTALL|DEFINES_MODULE'
+
+find ../core-library-ios -name "Package.resolved"
