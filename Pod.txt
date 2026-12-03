@@ -253,3 +253,45 @@ post_integrate do |_installer|
     end
   end
 end
+
+Last login: Thu Dec  3 08:36:41 on ttys002
+joscarmota@U52889-MAC app-popular-ios % pod install                                                           
+/Users/joscarmota/.cocoapods/repos-art/cocoapods-identy-finger/.artpodrc
+Analyzing dependencies
+/Users/joscarmota/.cocoapods/repos-art/cocoapods-identy-finger/.artpodrc
+Downloading dependencies
+Generating Pods project
+Integrating client projects
+[!] An error occurred while processing the post-integrate hook of the Podfile.
+
+[Xcodeproj] Unrecognized source tree option ``
+
+/Users/joscarmota/.gem/ruby/4.0.5/gems/xcodeproj-1.27.0/lib/xcodeproj/project/object/helpers/groupable_helper.rb:250:in 'Xcodeproj::Project::Object::GroupableHelper.normalize_source_tree'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/xcodeproj-1.27.0/lib/xcodeproj/project/object/helpers/groupable_helper.rb:209:in 'Xcodeproj::Project::Object::GroupableHelper.set_path_with_source_tree'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/xcodeproj-1.27.0/lib/xcodeproj/project/object/helpers/file_references_factory.rb:105:in 'Xcodeproj::Project::Object::FileReferencesFactory.new_file_reference'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/xcodeproj-1.27.0/lib/xcodeproj/project/object/helpers/file_references_factory.rb:180:in 'Xcodeproj::Project::Object::FileReferencesFactory.new_subproject'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/xcodeproj-1.27.0/lib/xcodeproj/project/object/helpers/file_references_factory.rb:30:in 'Xcodeproj::Project::Object::FileReferencesFactory.new_reference'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/xcodeproj-1.27.0/lib/xcodeproj/project/object/group.rb:223:in 'Xcodeproj::Project::Object::PBXGroup#new_reference'
+/Users/joscarmota/Desktop/Remesas/app-popular-ios/Podfile:187:in 'integrate_core'
+/Users/joscarmota/Desktop/Remesas/app-popular-ios/Podfile:248:in 'block (2 levels) in Pod::Podfile.from_ruby'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-core-1.16.2/lib/cocoapods-core/podfile.rb:213:in 'Pod::Podfile#post_integrate!'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/installer.rb:1041:in 'Pod::Installer#run_podfile_post_integrate_hook'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/installer.rb:1029:in 'block in Pod::Installer#run_podfile_post_integrate_hooks'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/user_interface.rb:149:in 'Pod::UserInterface.message'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/installer.rb:1028:in 'Pod::Installer#run_podfile_post_integrate_hooks'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/installer.rb:930:in 'block in Pod::Installer#integrate_user_project'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/user_interface.rb:64:in 'Pod::UserInterface.section'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/installer.rb:925:in 'Pod::Installer#integrate_user_project'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/installer.rb:185:in 'Pod::Installer#integrate'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/installer.rb:170:in 'Pod::Installer#install!'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/command/install.rb:52:in 'Pod::Command::Install#run'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/claide-1.1.0/lib/claide/command.rb:334:in 'CLAide::Command.run'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/lib/cocoapods/command.rb:52:in 'Pod::Command.run'
+/Users/joscarmota/.gem/ruby/4.0.5/gems/cocoapods-1.16.2/bin/pod:55:in '<top (required)>'
+/Users/joscarmota/.rubies/ruby-4.0.5/lib/ruby/4.0.0/rubygems.rb:305:in 'Kernel#load'
+/Users/joscarmota/.rubies/ruby-4.0.5/lib/ruby/4.0.0/rubygems.rb:305:in 'Gem.activate_and_load_bin_path'
+/Users/joscarmota/.gem/ruby/4.0.5/bin/pod:25:in '<main>'
+
+[!] The Podfile contains framework or static library targets (BPDCoreLibrary), for which the Podfile does not contain host targets (targets which embed the framework).
+If this project is for doing framework development, you can ignore this message. Otherwise, add a target to the Podfile that embeds these frameworks to make this message go away (e.g. a test target).
+joscarmota@U52889-MAC app-popular-ios % 
