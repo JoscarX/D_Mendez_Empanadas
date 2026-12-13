@@ -1,94 +1,333 @@
-INFORME DE IMPLEMENTACION - REMITTANCEPAYMENTV2
-Fecha: 2026-12-13
+# RemittancePaymentV2 — Corrección de errores de compilación Swift
 
-RESUMEN DE LO REALIZADO
+Corrige los errores de código reportados en la implementación actual de RemittancePaymentV2.
 
-- Se trabajo en RemittancePaymentV2 como modulo separado, sin modificar el flujo legacy RemittancePayment.
-- V2 cuenta con casos de uso/repositorios/data sources separados para Payment, Retry, History y Claim.
-- El estado propio de V2 (pagos pendientes, retries, historial y deteccion de duplicados) usa tablas SQLite propias.
-- La consulta de productos de V2 accede directamente a ProductSQLiteModel mediante SQLiteManagerProtocol; no pasa por StorageProvider ni ProductRepository.
-- Se agregaron pruebas de la lectura del producto desde SQLite y de la propagacion de errores de consulta.
-- Se corrigieron los tipos del payload pendiente de Payment: currencyAccount y cambioDivisa son no opcionales; se retiro operatorName del payload porque el request legacy envia ese campo vacio.
-- Se agregaron validaciones de sesion al continuar Payment y Retry, comprobacion de que la moneda del producto coincide con la del pago y rechazo de respuestas de autenticacion sin transaction ID.
-- Se documentaron los criterios de aceptacion y la excepcion de Realm en BPDCoreLibrary/CHANGELOG.md.
-- No se encontraron referencias directas a Realm, RealmManager o RealmSwift dentro de los archivos de RemittancePaymentV2.
-- El unrollment central del SDK limpia las tablas SQLite; leavePaymentProcess y leaveRetryProcess eliminan el estado pendiente de sus respectivos flujos.
-- No se incluyen valores reales de usuarios ni datos financieros.
+Se identificaron aproximadamente 37 issues en Xcode. Algunos pueden ser errores secundarios provocados por problemas de tipos, inicializadores o inferencia del compilador.
 
-EXCEPCION DE ARQUITECTURA APROBADA
+Inspecciona directamente los archivos afectados, identifica las causas originales y aplica las correcciones necesarias.
 
-El usuario autorizo reutilizar RSA2FactorProvider y RiskManagementRepository con sus implementaciones y Data Sources actuales, aunque estas dependan indirectamente de Realm. No se modificaron ni duplicaron esos componentes. La excepcion se limita a estas dependencias compartidas: los componentes propios de RemittancePaymentV2 no agregan dependencias directas de Realm. Una eventual migracion de los componentes compartidos debe evaluarse con el equipo de desarrollo.
+No reconstruyas el módulo ni modifiques su arquitectura.
 
-BLOQUEOS Y VALIDACIONES PENDIENTES
+## 1. Error de typed throws
 
-1. BUILD DE XCODE NO COMPLETADO
+Archivos afectados:
 
-Intento realizado:
+- RemittancePaymentV2Repository.swift.
+- RemittanceRetryV2Repository.swift.
 
-xcodebuild -workspace BPDCoreLibrary.xcworkspace -scheme BPDCoreLibrary -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+Error reportado:
 
-El build se detuvo durante “Resolve Package Graph”, antes de confirmar la compilacion del codigo de V2. Swift Package Manager no pudo consultar la identidad de estos paquetes:
+`Invalid conversion of thrown error type 'any Error' to ...`
 
-- https://github.com/sqlcipher/SQLCipher.swift
-- https://github.com/stephencelis/CSQLite
+Se identificaron dos reportes en cada Repository.
 
-El mensaje devuelto indico que se perdio la conexion de red durante la consulta al registro de paquetes. Por ello, no se puede afirmar que el proyecto compile ni que los archivos de V2 hayan pasado una compilacion semantica. No se observaron errores de compilacion de V2: el proceso no llego a esa etapa.
+Inspecciona los métodos que utilizan `throws(BPDError)` y verifica qué operaciones internas pueden lanzar errores de tipo `any Error`.
 
-2. PRUEBAS XCTest NO EJECUTADAS
+Revisa especialmente:
 
-Se intento ejecutar el archivo:
+- Llamadas a métodos con throws no tipado.
+- Operaciones de serialización y deserialización.
+- Operaciones SQLite.
+- Closures que lanzan errores.
+- Propagación de errores entre métodos.
+- Conformidad con protocolos.
+- Bloques do/catch.
 
-BPDCoreLibraryTests/Modules/RemittancePaymentV2/RemittancePaymentV2LocalDataSourceTests.swift
+Utiliza CreditCardWithrawalUseCase, LoanPaymentV2 y sus Repositories como referencia para el manejo de typed throws.
 
-VS Code informo que no hay controladores de pruebas registrados, que no descubrio pruebas para el archivo y que la solicitud no fue validada. Por tanto, las pruebas existentes no se ejecutaron y no hay resultado XCTest que confirme el comportamiento.
+Cuando una operación lance un error no tipado, realiza la conversión correspondiente mediante los mecanismos existentes de BPDError.
 
-3. PARSEO NO EQUIVALE A COMPILACION
+Preserva los errores BPDError originales cuando corresponda.
 
-Se ejecuto swiftc -frontend -parse sobre los archivos Swift de RemittancePaymentV2 y su prueba. El comando termino correctamente; esto confirma que el parser acepta la sintaxis, pero no valida tipos, linking, dependencias, ejecucion ni compatibilidad completa con el target Xcode. La herramienta Problems tampoco reporto errores, pero no reemplaza el build.
+No elimines typed throws para evitar el error.
 
-4. CIFRADO Y CONCURRENCIA DE SQLITE NO CONFIRMADOS
+No utilices casts forzados.
 
-La revision de SQLiteManager encontro la creacion de la conexion mediante Connection(url.path), sin una clave o configuracion explicita de cifrado en ese punto. No se valido una proteccion adicional a nivel de archivo ni se ejecuto una revision de seguridad del almacenamiento de los payloads locales.
+No inventes códigos de error.
 
-La deteccion de duplicados consulta y elimina registros antiguos en operaciones separadas de la escritura del nuevo registro. No se verifico una transaccion atomica que evite carreras entre solicitudes concurrentes. Esto no bloquea la sintaxis, pero deja sin confirmar esas garantias de persistencia.
+No modifiques protocolos compartidos para resolver problemas propios de RemittancePaymentV2.
 
-5. DEPENDENCIA COMPARTIDA DE REALM
+## 2. Conflicto con el tipo Result
 
-La excepcion aprobada permite que Analyze, OTP y biometria reutilicen RSA2FactorProvider y RiskManagementRepository tal como existen. Por eso el flujo completo puede acceder indirectamente a Realm mediante esos componentes compartidos. No es una referencia directa añadida por V2 ni se considera bloqueo bajo la decision aprobada; tampoco debe describirse como aislamiento absoluto de Realm durante toda la operacion.
+Archivo afectado:
 
-ESTADO DEL CAMBIO
+- RemittancePaymentV2LocalDataSource.swift.
 
-- RemittancePayment legacy no fue modificado.
-- Se preservaron los cambios preexistentes del arbol de trabajo; no se intentaron revertir cambios ajenos.
-- git diff --check termino sin errores de whitespace.
-- No se pudo confirmar build ni ejecucion de pruebas por las limitaciones detalladas arriba.
+Error reportado repetidamente:
 
+`Cannot specialize non-generic type 'Result'`
 
-ERRORES A RESOLVER
+Investiga si existe una colisión entre el tipo Result proporcionado por SQLite.swift u otra dependencia y el tipo genérico Result de Swift.
 
-Las capturas compartidas muestran 37 issues en el workspace BPDCoreLibrary. El panel esta cortado y no expone todas las lineas ni todos los mensajes; estos son los errores que se alcanzan a leer:
+Si se confirma esta colisión, utiliza explícitamente `Swift.Result` en las declaraciones afectadas.
 
-1. RemittancePaymentV2Repository
+Ejemplo orientativo:
 
-- 2 reportes: "Invalid conversion of thrown error type 'any Error' to ...".
-- La captura corta el mensaje despues de "to", por lo que no se ve el tipo de error de destino ni las ubicaciones.
+```swift
+Swift.Result<RemittanceHistorySQLiteModel, BPDError>
+```
 
-2. RemittanceRetryV2Repository
+Aplica esta corrección únicamente donde corresponda.
 
-- 2 reportes: "Invalid conversion of thrown error type 'any Error' to ...".
-- La captura corta el mensaje despues de "to", por lo que no se ve el tipo de error de destino ni las ubicaciones.
+Verifica:
 
-3. RemittancePaymentV2LocalDataSource
+- Tipos de retorno.
+- Firmas de protocolos.
+- Firmas de implementaciones.
+- Métodos privados.
+- Inferencia de `.success` y `.failure`.
+- Propagación de resultados.
 
-- "Cannot specialize non-generic type 'Result'" (aparece repetidamente).
-- "Extra arguments at positions #1, #2, #3, #4 in call".
-- "Missing argument for parameter 'row' in call".
-- "Extra arguments at positions #1, #2, #3, #4, #5 in call".
-- "Cannot infer contextual base in reference to member 'utf8'" (aparece mas de una vez).
-- La captura muestra mas entradas para este archivo, pero no permite leerlas todas.
+No crees un Result personalizado.
 
-Estado de comprobacion posterior: la consulta actual de Problems para RemittancePaymentV2LocalDataSource.swift, RemittancePaymentV2Repository.swift y RemittanceRetryV2Repository.swift devolvio "No errors found". Esto no reconcilia ni valida los 37 issues de la captura: se deben refrescar/reproducir en el editor y obtener diagnosticos con ubicaciones antes de considerar resueltos los errores. El build de Xcode sigue sin poder confirmar compilacion porque SwiftPM no resolvio las dependencias de red descritas anteriormente.
+No modifiques los tipos de resultados compartidos del SDK.
 
+No elimines imports necesarios.
 
-mas estos errores que debemos resolver:
+No sustituyas indiscriminadamente Result por BPDResults.
 
+## 3. Inicializadores de modelos SQLite
+
+Archivo afectado:
+
+- RemittancePaymentV2LocalDataSource.swift.
+
+Errores reportados:
+
+`Extra arguments at positions #1, #2, #3, #4 in call`
+
+`Extra arguments at positions #1, #2, #3, #4, #5 in call`
+
+`Missing argument for parameter 'row' in call`
+
+Inspecciona las declaraciones de los modelos SQLite propios de RemittancePaymentV2 y los lugares donde son instanciados.
+
+Verifica si la declaración de `init(row:)` dentro del cuerpo del struct ha eliminado el inicializador memberwise generado automáticamente por Swift.
+
+Utiliza como referencias:
+
+- SharesCertificatesSQLiteModel.swift.
+- DebitCardDetailsSQLiteModel.swift.
+- TerritorialCatalogSQLiteModel.swift.
+
+Si se confirma esta causa, implementa los inicializadores explícitos necesarios siguiendo el estilo de los modelos SQLite existentes.
+
+Conserva `init(row:)` para la conformidad con los protocolos SQLite correspondientes.
+
+Verifica que los inicializadores coincidan correctamente con:
+
+- Nombres de parámetros.
+- Argument labels.
+- Tipos de datos.
+- Optionalidad.
+- Propiedades almacenadas.
+- Modificadores de acceso.
+- Orden de parámetros.
+- Conformidad con protocolos.
+
+No agregues propiedades innecesarias.
+
+No modifiques los esquemas SQLite únicamente para resolver errores de inicialización.
+
+No utilices valores ficticios para completar parámetros.
+
+No elimines conformidades requeridas.
+
+## 4. Errores de inferencia UTF-8
+
+Archivo afectado:
+
+- RemittancePaymentV2LocalDataSource.swift.
+
+Error reportado repetidamente:
+
+`Cannot infer contextual base in reference to member 'utf8'`
+
+Inspecciona las operaciones de conversión entre String y Data, especialmente durante la serialización y deserialización de payloads locales.
+
+Corrige primero los errores relacionados con Result, inicializadores y tipos, ya que estos pueden estar provocando diagnósticos secundarios de inferencia.
+
+Si el error persiste, proporciona explícitamente el contexto de tipo requerido.
+
+Ejemplos orientativos:
+
+```swift
+String.Encoding.utf8
+```
+
+```swift
+String(data: data, encoding: .utf8)
+```
+
+```swift
+payload.data(using: .utf8)
+```
+
+Utiliza la alternativa correspondiente según los tipos reales y las convenciones del SDK.
+
+No utilices force unwraps.
+
+No devuelvas strings vacíos para ocultar errores de codificación.
+
+No generes payloads ficticios.
+
+No ignores errores de serialización o deserialización.
+
+Propaga los errores mediante los mecanismos existentes del SDK.
+
+## 5. Errores secundarios de compilación
+
+Después de corregir las causas anteriores, revisa nuevamente todos los archivos de RemittancePaymentV2.
+
+Busca y corrige errores relacionados con:
+
+- Inferencia de tipos.
+- Optionalidad.
+- Inicializadores.
+- Argument labels.
+- Generic types.
+- Conformidad con protocolos.
+- Typed throws.
+- Tipos de retorno.
+- Modificadores de acceso.
+- Async/await.
+- Closures.
+- Referencias ambiguas.
+- Resolución de símbolos.
+- Mapeos entre modelos.
+- Serialización y deserialización.
+
+No asumas que los 37 issues representan 37 problemas independientes.
+
+Corrige primero las causas principales y vuelve a comprobar los diagnósticos para identificar cuáles desaparecen como consecuencia de esas correcciones.
+
+## 6. Encabezados de archivos Swift
+
+Completa los encabezados estándar de Xcode en todos los archivos Swift nuevos de RemittancePaymentV2, incluyendo sus pruebas.
+
+El autor confirmado es Joscar Mota.
+
+Ejemplo:
+
+```swift
+//
+//  RemittancePaymentUseCaseV2.swift
+//  BPDCoreLibrary
+//
+//  Created by Joscar Mota on 13/12/26.
+//
+```
+
+Utiliza el nombre real de cada archivo, el proyecto correspondiente y el formato de fecha utilizado por el equipo.
+
+No modifiques encabezados de archivos legacy ni compartidos.
+
+## 7. Documentación Swift DocC
+
+Completa la documentación de los cuatro Use Cases:
+
+- RemittancePaymentUseCaseV2.
+- RemittanceHistoricalUseCaseV2.
+- RemittanceRetryUseCaseV2.
+- RemittanceClaimUseCaseV2.
+
+Utiliza como referencias directas la documentación existente en:
+
+- CreditCardWithrawalUseCase.
+- LoanPaymentUseCaseV2.
+- TerritorialDivisionUseCase.
+
+Toda la documentación y los comentarios del código deben estar escritos en inglés técnico y profesional.
+
+Incluye, siguiendo las convenciones reales del SDK:
+
+- Summary.
+- Usage examples.
+- Parameters.
+- Returns.
+- Throws.
+- Important notes.
+- Consideraciones sobre operaciones asíncronas.
+- Continuaciones financieras cuando corresponda.
+- Estrategias de acceso a datos cuando corresponda.
+
+Utiliza comentarios `///` y la sintaxis Swift DocC correspondiente.
+
+Los ejemplos deben utilizar las firmas reales de los métodos implementados.
+
+No agregues documentación redundante ni comentarios que expliquen código evidente.
+
+Respeta los espacios, saltos de línea, organización y estilo de los módulos de referencia.
+
+## 8. Restricciones durante las correcciones
+
+- No modificar RemittancePayment legacy.
+- No modificar Features/Remittance.
+- No modificar Views ni ViewModels.
+- No modificar modelos compartidos.
+- No modificar la infraestructura compartida de autenticación.
+- No modificar SQLiteManager.
+- No modificar SQLiteMigrationManager.
+- No modificar dependencias.
+- No modificar SQLCipher ni CSQLite.
+- No modificar Package.resolved.
+- No modificar configuraciones globales de compilación para ocultar errores.
+- No introducir nuevos componentes arquitectónicos.
+- No cambiar reglas de negocio.
+- No modificar contratos JSON.
+- No realizar refactorizaciones innecesarias.
+- No revertir cambios preexistentes.
+- No realizar commits ni push.
+
+El alcance de esta tarea se limita a corregir los errores de código existentes y completar los encabezados y la documentación omitida.
+
+## 9. Validación de las correcciones
+
+Después de aplicar las correcciones:
+
+1. Revisa nuevamente los diagnósticos disponibles.
+2. Verifica las firmas de los métodos afectados.
+3. Verifica las conformidades con protocolos.
+4. Verifica los inicializadores de los modelos SQLite.
+5. Verifica la resolución de Swift.Result.
+6. Verifica la propagación de BPDError.
+7. Verifica las operaciones de serialización y deserialización.
+8. Ejecuta las validaciones de compilación disponibles sin modificar dependencias.
+9. Ejecuta git diff --check.
+10. Inspecciona el diff final.
+
+No consideres que la ausencia de errores en VS Code Problems confirma una compilación satisfactoria.
+
+No consideres swiftc -frontend -parse como una compilación semántica completa.
+
+Si la compilación continúa bloqueada por dependencias externas, no intentes resolverlas dentro de esta tarea. Limítate a documentar que la verificación semántica completa permanece pendiente.
+
+## 10. Informe final
+
+Entrega un informe breve y preciso directamente en el chat.
+
+Incluye una tabla con:
+
+| Archivo | Error original | Causa identificada | Corrección aplicada | Estado |
+|---|---|---|---|---|
+
+Indica también:
+
+- Total de errores identificados.
+- Total de errores corregidos.
+- Errores secundarios que desaparecieron.
+- Errores pendientes.
+- Archivos modificados.
+- Encabezados completados.
+- Use Cases documentados.
+- Métodos públicos documentados.
+- Validaciones ejecutadas.
+- Resultado real de las validaciones.
+
+Confirma que RemittancePayment legacy, la infraestructura compartida y las dependencias permanecen intactas.
+
+No inventes resultados de compilación.
+
+No declares resueltos errores que no hayas podido verificar.
+
+Comienza directamente con la inspección y corrección del código existente. No repitas la investigación arquitectónica ni reconstruyas el módulo.
