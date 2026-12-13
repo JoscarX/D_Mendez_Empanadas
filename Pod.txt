@@ -1,296 +1,829 @@
-# Investigación focalizada — Aislamiento transaccional de RemittancePaymentV2
-
-Continúa las dos investigaciones anteriores.
-
-Ya conocemos la estructura general del SDK, los archivos de RemittancePayment, los módulos modernos de referencia y la infraestructura SQLite.
-
-Ahora necesitamos resolver exclusivamente las dependencias transaccionales compartidas que utilizan Realm, antes de cerrar la distribución definitiva de carpetas y archivos de RemittancePaymentV2.
-
-## 1. Restricciones obligatorias
-
-Trabaja únicamente en modo lectura.
-
-No modifiques archivos, no crees carpetas, no implementes código, no generes migraciones y no refactorices componentes.
-
-No diseñes una arquitectura nueva.
-
-Devuelve toda la investigación directamente en el chat.
-
-RemittancePayment original debe permanecer intacto.
-
-RemittancePaymentV2 no debe utilizar Realm directa ni indirectamente durante sus operaciones.
-
-No estamos realizando una migración global de Realm a SQLite.
-
-Los componentes compartidos con otros módulos deben conservar sus contratos y comportamiento actual.
-
-## 2. Contratos de infraestructura compartida
-
-Localiza y extrae las declaraciones completas de los siguientes protocolos:
-
-- TransactionsPaymentRepositoryProtocol.
-- TransactionsPaymentLocalDataSourceProtocol.
-- TransactionsPaymentRemoteDataSourceProtocol.
-- RSA2FactorProviderProtocol.
-- RiskManagementRepositoryProtocol.
-- Protocolos de los Data Sources de RiskManagement.
-- ProductRepositoryProtocol.
-- Protocolos de los Data Sources de productos.
-- MulticurrencyRepositoryProtocol.
-- Contratos utilizados por TransactionInteractorProvider.
-
-Utiliza los nombres reales encontrados si existen diferencias.
-
-Incluye rutas, modificadores de acceso, métodos, tipos de entrada, tipos de retorno y dependencias.
-
-Identifica cuáles de estos contratos exponen directamente tipos Realm y cuáles son independientes de la tecnología de persistencia.
-
-## 3. Inyección de dependencias
-
-Investiga los inicializadores completos de:
-
-- TransactionInteractorProvider.
-- TransactionsPaymentRepository.
-- TransactionsPaymentLocalDataSource.
-- RSA2FactorProvider.
-- RiskManagementRepository.
-- RiskManagementLocalDatasource.
-- ProductRepository.
-- ProductLocalDataSource.
-
-Determina cuáles permiten inyectar implementaciones alternativas mediante protocolos.
-
-Identifica dependencias que se construyen internamente, singletons, valores por defecto y referencias que no pueden sustituirse mediante inyección.
-
-Determina si existen métodos o componentes que acceden directamente a RealmManager aunque reciban otras dependencias mediante inicializadores.
-
-## 4. Trazabilidad de operaciones de remesas
-
-Reconstruye individualmente los siguientes flujos:
-
-- Payment.
-- Proceed Payment.
-- Detección de duplicados.
-- Analyze.
-- OTP.
-- Biometría.
-- Facial, únicamente si aplica a remesas.
-- Retry.
-- Limpieza de estado.
-
-Para cada flujo identifica la cadena completa de llamadas desde el Use Case hasta el endpoint remoto y las operaciones de persistencia.
-
-Incluye:
-
-- Archivo.
-- Tipo.
-- Método.
-- Parámetros.
-- Resultado.
-- Validaciones.
-- Transformaciones.
-- Efectos secundarios.
-- Operaciones Realm.
-- Operaciones SQLite.
-- Manejo de errores.
-- Telemetría.
-
-Identifica qué partes representan reglas de negocio reutilizables y cuáles corresponden exclusivamente a persistencia.
-
-No propongas una implementación alternativa.
-
-## 5. Estado mínimo requerido por remesas
-
-Para cada modelo Realm compartido utilizado por remesas, identifica exactamente qué propiedades consume el módulo.
-
-Investiga especialmente:
-
-- NewTransactionInternalRealmModel.
-- AnalyzeRealmModel.
-- GenericTransactionRealmModel.
-- AnalyzeEntity.
-- TransactionAccountValidatedRealmModel.
-- TransactionParametersRealmModel.
-- TransactionFlowEntity.
-- RecentTransactionEntity.
-- PaymentTransactionRealmModel.
-
-Diferencia las propiedades realmente utilizadas por remesas de las propiedades utilizadas únicamente por otros módulos.
-
-Identifica los mappers y métodos responsables de transformar esos datos.
-
-Determina qué información necesita cada etapa de Payment y Retry para continuar correctamente.
-
-No incluyas valores reales de usuarios ni datos financieros sensibles.
-
-## 6. Acceso SQLite a productos
-
-Investiga cómo obtener un Product directamente desde SQLite sin pasar por una implementación que pueda retornar a Realm.
-
-Analiza:
-
-- ProductSQLiteModel.
-- ProductLocalDataSource.
-- ProductRepository.
-- StorageProvider.
-- SQLiteManager.
-
-Identifica las firmas de los métodos existentes para consultar productos por número de cuenta, moneda, identificador y tipo.
-
-Determina si existe una implementación que garantice acceso exclusivamente SQLite.
-
-Investiga qué sucede cuando la tabla SQLite está vacía, cuando el feature flag está deshabilitado y cuando falla una consulta.
-
-Identifica cómo se carga y actualiza la información SQLite de productos.
-
-No modifiques los flujos actuales de dashboard.
-
-## 7. Duplicados e idempotencia
-
-Investiga el mecanismo actual de detección de transacciones duplicadas.
-
-Identifica:
-
-- Campos utilizados para comparar transacciones.
-- Intervalo de tiempo considerado.
-- Identificación del usuario.
-- Identificación de la sesión.
-- Identificación de la operación.
-- Persistencia utilizada.
-- Validaciones locales y remotas.
-- Existencia de identificadores de idempotencia.
-- Comportamiento ante timeout.
-- Comportamiento ante respuestas inciertas del backend.
-
-Determina si la detección depende de transacciones recientes de otros módulos financieros o únicamente de operaciones del mismo tipo.
-
-Diferencia las garantías confirmadas por código de las garantías del backend que no puedan verificarse.
-
-## 8. Ciclo de vida y limpieza
-
-Investiga cómo se elimina el estado transaccional actualmente.
-
-Identifica:
-
-- Métodos de cleanup.
-- Logout.
-- Cambio de usuario.
-- Expiración de sesión.
-- Cancelación.
-- Finalización exitosa.
-- Error.
-- Interrupción del proceso.
-
-Determina si las eliminaciones son globales, por usuario, por sesión o por transacción.
-
-Identifica si existen mecanismos SQLite de limpieza registrados centralmente.
-
-Documenta los puntos de integración que un módulo nuevo tendría que conocer, sin modificarlos.
-
-## 9. Concurrencia y SQLite
-
-Investiga SQLiteManager y sus contratos desde la perspectiva de concurrencia.
-
-Identifica:
-
-- Gestión de conexiones.
-- Serialización de operaciones.
-- Thread safety.
-- Actors o mecanismos de sincronización.
-- Transacciones atómicas.
-- Operaciones concurrentes.
-- Manejo de errores.
-- Cancelación.
-- Modificadores Sendable.
-- Comportamiento ante escrituras simultáneas.
-
-Determina si existen garantías documentadas o implementadas para evitar inconsistencias.
-
-No propongas cambios globales en SQLiteManager.
-
-## 10. Contratos públicos y modelos reutilizables
-
-Identifica los modelos públicos actuales de RemittancePayment que no contienen dependencias de Realm.
-
-Para cada modelo documenta:
-
-- Nombre.
-- Ruta.
-- Propiedades.
-- Tipos.
-- Inicializadores.
-- Mutabilidad.
-- Dependencias.
-- Consumidores.
-- Conformidades.
-- Referencias a Realm en extensiones o métodos.
-
-Identifica especialmente los modelos públicos que parecen independientes de Realm pero contienen inicializadores o métodos de conversión vinculados a esa tecnología.
-
-Determina qué contratos pueden consumirse sin ejecutar lógica Realm.
-
-No crees modelos nuevos.
-
-## 11. Telemetría
-
-Extrae los patrones reales de Dynatrace utilizados por:
-
-- LoanPaymentV2.
-- CreditCardWithrawalUseCase.
-- TerritorialDivisionUseCase.
-- RemittancePayment.
-
-Identifica los archivos, firmas y métodos utilizados para:
-
-- Inicio de operación.
-- Finalización.
-- Registro de errores.
-- Identificación de transacciones.
-- Correlación entre operaciones.
-- Errores de red.
-- Errores de persistencia.
-- Cancelaciones.
-
-Identifica si existen reglas para evitar registrar información financiera sensible.
-
-No generes nuevos eventos.
-
-## 12. Formato del resultado
-
-Devuelve un informe organizado en:
-
-1. Contratos compartidos y firmas completas.
-2. Capacidad real de inyección de dependencias.
-3. Trazabilidad de Payment y Retry.
-4. Dependencias Realm que no pueden sustituirse mediante los contratos actuales.
-5. Estado mínimo requerido por remesas.
-6. Acceso exclusivamente SQLite a productos.
-7. Duplicados e idempotencia.
-8. Ciclo de vida y limpieza.
-9. Concurrencia de SQLite.
-10. Modelos públicos reutilizables.
-11. Telemetría.
-12. Limitaciones y datos no confirmados.
-
-Incluye una matriz final con las columnas:
-
-- Componente.
-- Contrato existente.
-- Implementación actual.
-- Dependencia Realm.
-- Posibilidad de inyectar otra implementación.
-- Tipos Realm expuestos.
-- Consumidores externos.
-- Evidencia.
-
-Utiliza rutas reales y firmas existentes.
-
-No inventes componentes.
-
-No propongas archivos nuevos.
-
-No generes código.
-
-No modifiques el repositorio.
-
-El objetivo es determinar si podemos construir RemittancePaymentV2 utilizando los contratos compartidos existentes con implementaciones aisladas, sin afectar otros módulos y sin depender de Realm.
+INVESTIGACION FOCALIZADA
+Aislamiento transaccional de RemittancePaymentV2
+
+Alcance: investigacion en modo lectura. No se modifico codigo fuente, no se crearon migraciones ni se refactorizaron componentes. Este informe no propone una implementacion alternativa. No incluye valores reales de usuarios ni datos financieros sensibles.
+
+======================================================================
+1. CONTRATOS COMPARTIDOS Y FIRMAS COMPLETAS
+======================================================================
+
+Los protocolos de infraestructura descritos a continuacion no declaran public, por lo que su acceso Swift es internal. Las implementaciones tambien son internal.
+
+Archivo:
+BPDCoreLibrary/Modules/Transactions/TransactionsPayment/Data/Repository/TransactionsPaymentRepository.swift
+
+protocol TransactionsPaymentDataSource {}
+
+protocol TransactionsPaymentRepositoryProtocol {
+    func saveTransactionsPaymentInternalRealm(model: PaymentOrchestratorRequestModel, transactionFlow: TransactionFlowType) async -> Result<String, BPDError>
+    func processExpressPayment(transactionCategory: TransactionCategory, subTransactionCategory: SubTransactionCategory) async -> Result<TransactionPaymentResult, BPDError>
+    func processCancelCertificate(transactionCategory: TransactionCategory, subTransactionCategory: SubTransactionCategory) async -> Result<TransactionPaymentResult, BPDError>
+    func processCancelCertificateNewCore() async -> Result<TransactionPaymentResult, BPDError>
+    func saveMulticurrencyTransaction(model: ExchangeRateEntity) async
+    func saveDuplicatedTransaction(model: PaymentTransactionRequestModel) async
+    func paymentTransaction(internalId: String) async -> Result<TransactionPaymentResult, BPDError>
+    func isDuplicatedTransaction(transaction: PaymentTransactionRequestModel) async -> Bool
+    func isDuplicatedTransaction(transaction: TransactionParameters) async -> Bool
+    func isDuplicatedTransaction(transaction: BatchPaymentTransactionRequestModel) async -> Bool
+    func evaluateToUseMultiCurrencyService(destinyAccountCurrency: String?, originAccountCurrency: String?) async -> Bool
+    func getMulticurrencyTransactionInternalRealm() async -> Result<ExchangeRateInternalModel, BPDError>
+    func requestMulticurrencyTransaction(model: MulticurrencyRequestModel) async -> Result<MulticurrencyResponseModel, BPDError>
+    func getTransactionsPaymentInternalRealm(internalId: String) async -> Result<PaymentTransactionRealmModel, BPDError>
+    func saveRecentTransaction(model: PaymentTransactionRequestModel) async
+    func fetchRecentTransactions(transactionCategory: TransactionCategory?, transactionsType: SubTransactionCategory?, quantityToGet: Int) async -> BPDResults<[RecentTransactionsOutputModel]>
+    func saveTransactionPaymentData(model: TransactionPaymentRequestModel) async -> Result<Bool, BPDError>
+    func getTransactionPaymentData() async -> Result<TransactionPaymentRequestModel, BPDError>
+    func paymentEft(internalId: String, contract: SubscriptionDetailContract) async -> Result<PaymentEftResponse, BPDError>
+    func paymentEft(contract: PaymentEftData, transactionId: String) async -> Result<PaymentEftResponse, BPDError>
+    func clearTransactionData() async
+    func getLastPaymentAction() async -> ProceedWithPaymentAction?
+    func setNextPaymentAction(action: ProceedWithPaymentAction) async
+    func saveTransactionParameters(parameters: TransactionParameters) async
+    func getTransactionParameters() async -> TransactionParameters?
+    func saveEFTFlow(flow: PaymentTypes.EFTPaymentFlow) async
+    func getEFTFlow() async -> PaymentTypes.EFTPaymentFlow
+    func paymentQRTransaction(internalId: String) async -> Result<PaymentQrResponseModel, BPDError>
+    func proceedPaymentBatch(transationId: String) async
+        -> AsyncStream<Result<PaymentOutputModel<[BatchPaymentItemOuputModel]>, BPDError>>
+    func getPaymentBatch() async -> BPDResults<[PaymentEftData]>
+    func saveBatchTransactionParameters(parameters: BatchTransactionParameters) async
+    func getBatchTransactionParameters() async -> BatchTransactionParameters?
+    func saveBatchTransactionsPaymentInternalRealm(model: BatchPaymentOrchestratorRequestModel, transactionFlow: TransactionFlowType) async -> Result<String, BPDError>
+    func processExpressBatchPayment() async -> Result<TransactionPaymentResult, BPDError>
+    func getTransactionPaymentAmountFrom(internalId: String) async -> Result<Double, BPDError>
+}
+
+Archivo:
+BPDCoreLibrary/Modules/Transactions/TransactionsPayment/Data/Datasource/TransactionsPaymentLocalDataSource.swift
+
+protocol TransactionsPaymentLocalDataSourceProtocol: TransactionsPaymentDataSource {
+    func getTransactionPaymentData() async -> Result<TransactionPaymentRequestModel, BPDError>
+    func getTransactionPaymentInternal() async -> PaymentOrchestratorRequestModel?
+    func isDuplicatedTransaction(transaction: PaymentTransactionRequestModel) async -> Bool
+    func isDuplicatedTransaction(transaction: TransactionParameters) async -> Bool
+    func isDuplicatedTransaction(transaction: BatchPaymentTransactionRequestModel) async -> Bool
+    func clearTransactionData() async
+    func getMulticurrencyTransactionInternalRealm() async -> Result<ExchangeRateInternalModel, BPDError>
+    func saveRecentTransaction(model: PaymentTransactionRequestModel) async
+    func fetchRecentTransactions(transactionCategory: TransactionCategory?, transactionsType: SubTransactionCategory?, quantityToGet: Int) async -> BPDResults<[RecentTransactionsOutputModel]>
+    func deleteOldTransactionsByMaxQuantity(_ toDelete: Int) async -> Result<Bool, BPDError>
+    func saveTransactionPaymentData(model: TransactionPaymentRequestModel) async -> Result<Bool, BPDError>
+    func saveMulticurrencyTransaction(model: ExchangeRateEntity) async
+    func saveDuplicatedTransaction(model: PaymentTransactionRequestModel) async
+    func getTransactionsPaymentInternalRealm(internalId: String) async -> Result<PaymentTransactionRealmModel, BPDError>
+    func saveTransactionsPaymentInternalRealm(model: PaymentOrchestratorRequestModel, transactionFlow: TransactionFlowType) async -> Result<String, BPDError>
+    func getLastPaymentAction() async -> ProceedWithPaymentAction?
+    func setNextPaymentAction(action: ProceedWithPaymentAction) async
+    func saveTransactionParameters(parameters: TransactionParameters) async
+    func getTransactionParameters() async -> TransactionParameters?
+    func saveEFTFlow(flow: PaymentTypes.EFTPaymentFlow) async
+    func getEFTFlow() async -> PaymentTypes.EFTPaymentFlow
+    func getPaymentBatch() async -> BPDResults<[PaymentEftData]>
+    func saveBatchTransactionParameters(model: BatchTransactionParameters) async
+    func getBatchTransactionParameters() async -> BatchTransactionParameters?
+    func saveBatchTransactionsPaymentInternalRealm(model: BatchPaymentOrchestratorRequestModel, transactionFlow: TransactionFlowType) async -> Result<String, BPDError>
+    func getBatchTransactionsPaymentInternalRealm(internalId: String) async -> Result<BatchPaymentTransactionRealmModel, BPDError>
+    func getBatchTransactionPaymentInternal() async -> BatchPaymentOrchestratorRequestModel?
+    func saveRecentBatchTransaction(model: BatchPaymentTransactionRequestModel) async
+    func getTransactionPaymentAmountFrom(internalId: String) async -> Result<Double, BPDError>
+}
+
+Archivo:
+BPDCoreLibrary/Modules/Transactions/TransactionsPayment/Data/Datasource/TransactionsPaymentRemoteDataSource.swift
+
+protocol TransactionsPaymentRemoteDataSourceProtocol: TransactionsPaymentDataSource {
+    func paymentTransaction(model: PaymentOrchestratorRequestModel) async -> Result<TransactionPaymentResult, BPDError>
+    func cancelateCertificate(model: PaymentOrchestratorRequestModel) async -> Result<TransactionPaymentResult, BPDError>
+    func cancelateCertificateNewCore(model: PaymentOrchestratorRequestModel) async -> Result<TransactionPaymentResult, BPDError>
+    func paymentTransactionV5(model: PaymentOrchestratorRequestModel) async -> Result<TransactionPaymentResult, BPDError>
+    func requestMulticurrencyTransactionV5(model: MulticurrencyRequestModel) async -> Result<MulticurrencyResponseModel, BPDError>
+    func requestMulticurrencyTransaction(model: MulticurrencyRequestModel) async -> Result<MulticurrencyResponseModel, BPDError>
+    func paymentEft(model: PaymentEftDataRequest, eftPaymentFlow: PaymentTypes.EFTPaymentFlow) async -> Result<PaymentEftResponse, BPDError>
+    func qrPayment(model: InternalPaymentQrRequestModel) async -> Result<PaymentQrResponseModel, BPDError>
+    func batchPaymentTransactionV5(model: BatchPaymentOrchestratorRequestModel) async -> Result<TransactionPaymentResult, BPDError>
+}
+
+La implementacion TransactionsPaymentRemoteDataSource recibe NetworkManagerProtocol y construye NetworkProvider.
+
+Archivo:
+BPDCoreLibrary/Modules/Core/Provider/RSA2FactorProvider.swift
+
+protocol RSA2FactorProviderProtocol {
+    func analyzeTransactional(genericTransactionDataModel: PaymentTransactionRequestModel, analizeConfigurations: AnalyzeConfigurations) async throws(BPDError) -> (AnalyzeHelperResult, String)
+    func analyzeTransactionalBiometricFacial(genericTransactionDataModel: PaymentTransactionRequestModel, analizeConfigurations: AnalyzeConfigurations) async throws(BPDError) -> (AnalyzeHelperResult, String, String)
+    func analyzeBatchTransactional(genericTransactionDataModel: BatchPaymentTransactionRequestModel, analizeConfigurations: AnalyzeConfigurations) async throws(BPDError) -> (AnalyzeHelperResult, String)
+    func analyzeWithoutTransactionData(analizeConfigurations: AnalyzeConfigurations) async throws(BPDError) -> (AnalyzeHelperResult, String)
+    func analyzeWithoutTransactionDataBiometricFacial(analizeConfigurations: AnalyzeConfigurations) async throws(BPDError) -> (AnalyzeHelperResult, String, String)
+    func analyzeWithoutTransactionDataWithChallengeType(analizeConfigurations: AnalyzeConfigurations) async throws -> (AnalyzeHelperResult, String, String)
+    func validateTokenAuthentication(token: String) async throws(BPDError) -> String
+    func validateBiometricAuthentication(minutias: Minutias) async throws(BPDError) -> String
+    func validateBiometricFacialAuthentication(ticket: String?) async throws(BPDError) -> String
+    func getRSATransactionId() async -> String?
+    func setAnalyzeAction(action: AnalyzeAction) async
+}
+
+Archivos:
+BPDCoreLibrary/Modules/Transactions/RSA/Data/Repository/RiskManagementRepository.swift
+BPDCoreLibrary/Modules/Transactions/RSA/Data/Datasource/RiskManagementLocalDatasource.swift
+BPDCoreLibrary/Modules/Transactions/RSA/Data/Datasource/RiskManagementRemoteDatasource.swift
+
+protocol RiskManagementDataSourceProtocol {}
+
+protocol RiskManagementRepositoryProtocol {
+    func analyze(model: RiskManagementAnalyzeRequestModel) async -> Result<RiskManagementAnalyzeResponseModel, BPDError>
+    func authenticateTokenNotify(model: AuthenticateTokenNotifyRequestModel) async -> Result<AuthenticateTokenNotifyResponseModel, BPDError>
+    func authenticateBiometricNotify(model: AuthenticateBiometricNotify) async -> Result<AuthenticateBiometricRequestResponseModel, BPDError>
+    func getAnalyzeData() async -> Result<AnalyzeRealmModel, BPDError>
+    func saveAnalyzeData(model: AnalyzeDataModel) async
+    func authenticate(model: RSAAuthenticateRequestModel) async -> Result<RSAAuthenticateResponseModel, BPDError>
+    func getAnalyzeRealmData() async -> Result<AnalyzeEntity, BPDError>
+    func saveAnalyzeDataInRealm(request: AnalyzeGenericBasicData, response: AnalyzeGenericResponseModel, typeFlow: TransactionFlowType?) async
+    func analyzeRequest(basicData: AnalyzeGenericBasicData) async -> RiskManagementAnalyzeRequestModel
+    func setAnalyzeAction(action: AnalyzeAction) async
+}
+
+protocol RiskManagementLocalDatasourceProtocol: RiskManagementDataSourceProtocol {
+    func saveAnalyzeData(model: AnalyzeDataModel) async
+    func getAnalyzeData() async -> Result<AnalyzeRealmModel, BPDError>
+    func saveAnalyzeDataInRealm(request: AnalyzeGenericBasicData, response: AnalyzeGenericResponseModel, typeFlow: TransactionFlowType?) async
+    func getAnalyzeRealmData() async -> Result<AnalyzeEntity, BPDError>
+    func setAnalyzeAction(action: AnalyzeAction) async
+}
+
+protocol RiskManagementRemoteDatasourceProtocol: RiskManagementDataSourceProtocol {
+    func analyze(model: RiskManagementAnalyzeRequestModel) async -> Result<RiskManagementAnalyzeResponseModel, BPDError>
+    func authenticateTokenNotify(model: AuthenticateTokenNotifyRequestModel) async -> Result<AuthenticateTokenNotifyResponseModel, BPDError>
+    func authenticateBiometricNotify(model: AuthenticateBiometricNotify) async -> Result<AuthenticateBiometricRequestResponseModel, BPDError>
+    func authenticate(model: RSAAuthenticateRequestModel) async -> Result<RSAAuthenticateResponseModel, BPDError>
+}
+
+El protocolo de data source facial, usado por RSA2FactorProvider, esta en:
+BPDCoreLibrary/Modules/Transactions/RSA/Data/Repository/BiometricFacialRepository.swift
+
+protocol BiometricFacialRepositoryProtocol {
+    func authenticateBiometricNotifyFacial(model: AuthenticateBiometricNotify) async -> Result<AuthenticateBiometricRequestResponseModel, BPDError>
+}
+
+RiskManagementDataSourceProtocol es vacio. RSA2FactorProviderProtocol no declara tipos Realm en sus firmas; los contratos de Risk Management si.
+
+Productos:
+Archivo:
+BPDCoreLibrary/Modules/Dashboard/Products/Data/Repository/ProductRepository.swift
+
+protocol ProductDataSourceProtocol {
+    func getProductDetails(model: ProductDetailsRequestModel) async -> Result<ProductDetails, BPDError>
+    func getProductHistoricalTransactions(model: TransactionHistoricalRequestModel) async -> Result<TransactionHistoricalResponseModel, BPDError>
+}
+
+protocol ProductRepositoryProtocol {
+    func getImages(bines: [String]) async -> Result<ProductImageResponseModel, BPDError>
+    func getProducts(strategy: InternalDataAccess, newProductWindowInDays: Double) async -> Result<[Product], BPDError>
+    func saveProducts(_ products: [Product]) async -> Result<Bool, BPDError>
+    func getProductDebitCards(model: GetDebitCardDetailsRequestModel) async -> Result<GetDebitCardDetailsResponseModel, BPDError>
+    func getProductHistoricalTransactions(model: TransactionHistoricalRequestModel, dataAccessStrategy: InternalDataAccess) async -> Result<TransactionHistoricalResponseModel, BPDError>
+    func getProductHistoricalTransactionDetails(model: TransactionHistoricalResponseModelList) async -> Result<TransactionHistoricalResponseModelList?, BPDError>
+    func getProductDetails(model: ProductDetailsRequestModel, strategy: InternalDataAccess) async -> Result<ProductDetails, BPDError>
+    func saveProductDetails(_ productDetails: ProductDetails) async -> Result<Bool, BPDError>
+    func getProductOwner(model: AccountDetailsRequestOwnerModel) async -> Result<AccountDetailsOwnerResponseModel, BPDError>
+    func saveProductOwner(account: TransactionAccountValidatedEntity) async throws -> Result<Bool, BPDError>
+    func clearRealmData() async
+    func saveHistoricalTransactionInternal(model: [TransactionHistoricalResponseModelList]) async throws -> Result<Bool, BPDError>
+    func getProductAccount(number: String, currency: String) async -> Product?
+    func findProductInCache(_ number: String) async -> Result<Product, BPDError>
+    func getDebitCardDetailsRealmModel() async -> BPDGetDebitCardDetailsInput?
+    func saveDebitCardDetailsRequest(model: BPDGetDebitCardDetailsInput) async
+    func findProductInCacheWithCurrency(_ number: String, _ currency: String) async -> Result<Product, BPDError>
+}
+
+Archivo:
+BPDCoreLibrary/Modules/Dashboard/Products/Data/Datasource/ProductLocalDataSource.swift
+
+protocol ProductLocalDataSourceProtocol: ProductDataSourceProtocol {
+    func getProducts(newProductWindowInDays: Double) async -> Result<[Product], BPDError>
+    func findProductInCache(_ number: String) async -> Result<Product, BPDError>
+    func findProductInCacheWithCurrency(_ number: String, _ currency: String) async -> Result<Product, BPDError>
+    func saveProductDetails(_ productDetails: ProductDetails) async -> Result<Bool, BPDError>
+    func saveHistoricalTransactionInternal(model: [TransactionHistoricalResponseModelList]) async throws -> Result<Bool, BPDError>
+    func saveProductOwner(account: TransactionAccountValidatedEntity) async throws -> Result<Bool, BPDError>
+    func clearRealmData() async
+    func saveProducts(_ products: [Product]) async -> Result<Bool, BPDError>
+    func getProductHistoricalTransactionDetails(model: TransactionHistoricalResponseModelList) async -> Result<TransactionHistoricalResponseModelList?, BPDError>
+    func getDebitCardDetailsRealmModel() async -> BPDGetDebitCardDetailsInput?
+    func saveDebitCardDetailsRequest(model: BPDGetDebitCardDetailsInput) async
+    func saveIncreases(_ nRequests: RequestPerSessionRealmModel, limitOfRequest: LimitOfNRequests) async
+    func getRequestPerSessionObject() async -> RequestPerSessionRealmModel?
+    func updateHistoricalTransactionByDate(model: TransactionHistoricalRequestModel) async
+}
+
+Archivo:
+BPDCoreLibrary/Modules/Dashboard/Products/Data/Datasource/ProductRemoteDataSource.swift
+
+protocol ProductRemoteDatasourceProtocol: ProductDataSourceProtocol {
+    func getProducts() async -> Result<[Product], BPDError>
+    func getProductDebitCards(model: GetDebitCardDetailsRequestModel) async -> Result<GetDebitCardDetailsResponseModel, BPDError>
+    func getProductHistoricalTransactions(model: TransactionHistoricalRequestModel) async -> Result<TransactionHistoricalResponseModel, BPDError>
+    func getProductOwner(model: AccountDetailsRequestOwnerModel) async -> Result<AccountDetailsOwnerResponseModel, BPDError>
+    func assignPinDebit(model: AssignPinDebitRequestModel) async -> Result<AssignPinDebitResponseModel, BPDError>
+}
+
+ProductRepositoryProtocol es mayormente agnostico a persistencia, pero expone TransactionAccountValidatedEntity, que es Realm Object. ProductLocalDataSourceProtocol expone RequestPerSessionRealmModel, tambien Realm Object.
+
+Multicurrency:
+Archivos:
+BPDCoreLibrary/Modules/Transactions/Multicurrency/Data/Repository/MulticurrencyRepository.swift
+BPDCoreLibrary/Modules/Transactions/Multicurrency/Data/DataSource/MulticurrencyLocalDataSourceProtocol.swift
+BPDCoreLibrary/Modules/Transactions/Multicurrency/Data/Datasource/MulticurrencyRemoteDataSource.swift
+
+protocol MulticurrencyDataSourceProtocol {}
+
+protocol MulticurrencyRepositoryProtocol {
+    func consultExchangeRate(model: ExchangeRateInputModel) async -> Result<ExchangeRateOutputModel, BPDError>
+    func saveExchangeRateResponse(model: ExchangeRateOutputModel) async
+    func getExchangeRateResponse() async -> ExchangeRateInternalModel?
+}
+
+protocol MulticurrencyLocalDataSourceProtocol {
+    func saveExchangeRateResponse(model: ExchangeRateOutputModel) async
+    func getExchangeRateResponse() async -> ExchangeRateInternalModel?
+}
+
+protocol MulticurrencyRemoteDataSourceProtocol {
+    func consultExchangeRate(model: ExchangeRateInputModel) async -> Result<ExchangeRateOutputModel, BPDError>
+}
+
+El contrato no expone Realm; la implementacion local actual persiste ExchangeRateEntity en Realm.
+
+Contratos usados por TransactionInteractorProvider:
+Archivo:
+BPDCoreLibrary/Modules/Transactions/TransactionInteractorProvider.swift
+
+internal protocol TransactionProtocol: AnyObject {
+    func getTransactionPaymentModel<T>(accountFrom: Product, accountTo: T, amountFrom: Double, amountTo: Double) -> PaymentTransactionRequestModel
+    func getTransactionPaymentModel<T>(accountFrom: Product, accountTo: T, amountFrom: Double, amountTo: Double, penalty: Double) -> PaymentTransactionRequestModel
+    func getTransactionPaymentModel<T>(accountFrom: Product, accountTo: T, amountFrom: Double, amountTo: Double, bankCode: String) -> PaymentTransactionRequestModel
+    func getDestinyAccountDetails(accountNumber: String) async -> TransactionAccountValidated?
+}
+
+TransactionInteractorProvider tambien depende de TransactionsPaymentRepositoryProtocol, RiskManagementRepositoryProtocol, BiometricFacialRepositoryProtocol, ProductRepositoryProtocol y MulticurrencyRepositoryProtocol, y crea TransactionsValidator concreto. No existe contrato protocol para ese validator.
+
+======================================================================
+2. CAPACIDAD REAL DE INYECCION DE DEPENDENCIAS
+======================================================================
+
+TransactionInteractorProvider:
+- Inicializador:
+  init(
+    transactionsPaymentRepository: TransactionsPaymentRepositoryProtocol = TransactionsPaymentRepository(),
+    riskManagementRepository: RiskManagementRepositoryProtocol = RiskManagementRepository(),
+    biometricFacialRepository: BiometricFacialRepositoryProtocol = BiometricFacialRepository(),
+    productRepository: ProductRepositoryProtocol = ProductRepository(),
+    multicurrencyRepository: MulticurrencyRepositoryProtocol = MulticurrencyRepository(),
+    validator: TransactionsValidator = TransactionsValidator()
+  )
+- Acepta implementaciones alternativas de esos repositorios.
+- No permite inyectar RSA2FactorProviderProtocol; construye RSA2FactorProvider con el risk y facial repositorios recibidos.
+- Sus dependencias son private y el tipo es internal.
+
+TransactionsPaymentRepository:
+- init(remoteSource: TransactionsPaymentRemoteDataSourceProtocol = TransactionsPaymentRemoteDataSource(), localSource: TransactionsPaymentLocalDataSourceProtocol = TransactionsPaymentLocalDataSource(), validator: TransactionsValidator = TransactionsValidator(modularized: true))
+- Se pueden sustituir fuentes mediante protocolos. Validator es tipo concreto.
+- El repositorio accede tambien a RealmManager.shared en fetchRecentTransactions al contar recientes, fuera de localSource.
+
+TransactionsPaymentLocalDataSource:
+- init(realmManager: RealmManagerProtocol = RealmManager())
+- La implementacion local opera sobre Realm mediante el manager recibido.
+
+RSA2FactorProvider:
+- init(riskManagementRepository: RiskManagementRepositoryProtocol = RiskManagementRepository(), biometricFacialRepository: BiometricFacialRepositoryProtocol = BiometricFacialRepository())
+- Recibe protocolos, pero su uso de Analyze llama a operaciones que persisten/leen Realm mediante RiskManagementRepository.
+- Usa tambien BPDCoreSdk.shared y AnalyzeHelper.shared.
+
+RiskManagementRepository:
+- init(remoteSource: RiskManagementRemoteDatasourceProtocol = RiskManagementRemoteDatasource(), localSource: RiskManagementLocalDatasourceProtocol = RiskManagementLocalDatasource())
+- Puede inyectar local/remoto por protocolos.
+- Usa SessionManager.canUseAnalyze() y BPDCoreSdk.shared para preparar solicitudes.
+
+RiskManagementLocalDatasource:
+- init(realmManager: RealmManagerProtocol = RealmManager())
+- Lectura y escritura actuales son Realm.
+- saveAnalyzeData(model:) lanza un Task interno para escribir AnalyzeEntity, no espera el resultado de esa escritura; los errores se registran.
+- saveAnalyzeDataInRealm captura y registra errores, sin propagarlos al llamador.
+
+ProductRepository:
+- init(remoteSource: ProductRemoteDatasourceProtocol = ProductRemoteDataSource(), localSource: ProductLocalDataSourceProtocol = ProductLocalDataSource(), binImageRemoteSource: BinImageRemoteDataSourceProtocol = BinImageRemoteDatasource())
+- Puede sustituir fuentes por protocolos.
+- UserDefaultsManager.shared, SessionManager.shared y UnleashVariables.shared son dependencias globales/indirectas.
+
+ProductLocalDataSource:
+- init(realmManager: RealmManagerProtocol = RealmManager(), sqlManager: SQLiteManagerProtocol = SQLiteManager())
+- Admite ambos managers, pero el camino ordinario usa StorageProvider global para decidir cual invocar.
+
+RemittancePaymentCoordinator construye directamente RemittancePaymentRepository(), TransactionsPaymentRepository(), RiskManagementRepository() y ProductRepository(). Aunque el interactor tiene propiedad productsRepository, payment obtiene la cuenta mediante remittancePaymentRepository.getDashboardAccount(), cuyo local source consulta Realm.
+
+RemittanceRetryCoordinator construye directamente RSA2FactorProvider(), RemittanceRetryRepository() y TransactionsValidator(modularized: true).
+
+Conclusiones de inyeccion:
+- Varios repositorios compartidos son sustituibles en inicializadores internos.
+- Las firmas de algunos protocolos fuerzan referencias a modelos Realm.
+- TransactionInteractorProvider construye RSA2FactorProvider internamente.
+- El repositorio compartido de pagos accede a RealmManager.shared independientemente del local source inyectado.
+- Los coordinadores actuales de Remittance instancian implementaciones concretas.
+
+======================================================================
+3. TRAZABILIDAD DE PAYMENT Y RETRY
+======================================================================
+
+3.1 Preparacion
+
+RemittancePaymentInteractor.preparePayment(model:) valida con TransactionsValidator.prepareRemittanceValidation y llama RemittancePaymentRepository.prepareRemittance.
+RemittancePaymentRemoteDataSource.prepareRemittance envía V10 POST a EndpointConstants.remittancePrepare.
+
+La operacion separada remittancePrepare(model:) llama EndpointConstants.remittancePrepareDirect, tambien V10 POST.
+
+Errores de la fuente remota:
+- NetworkingError -> BPDError(networkError:).
+- AsyncError -> status .empty.
+- Otro error -> status .unknown.
+
+3.2 Pago
+
+Cadena observada:
+RemittancePaymentUseCase.payment
+-> Presenter/Interactor
+-> RemittancePaymentInteractor.payment(model:amount:currencyFrom:)
+-> validator.remittancePaymentValidation
+-> RemittancePaymentRepository.getDashboardAccount
+-> RemittancePaymentLocalDataSource.getDashboardAccount
+-> lectura de DashboardRealmAccountModel por numero y moneda
+-> Product
+-> NewTransactionRequestModel
+-> paymentFlow.
+
+La validacion que falla entrega .badRequest. Si no encuentra la cuenta, el datasource devuelve .empty.
+
+paymentFlow crea PaymentTransactionRequestModel. Si el repositorio compartido indica duplicado y no se esta continuando tras confirmar duplicado:
+- Guarda temporalmente el NewTransactionRequestModel en RemittanceTransactionDataRealmModel.
+- Responde .duplicatedTransaction.
+
+Si no, ejecuta analyze.
+
+3.3 Analyze del pago
+
+RemittancePaymentInteractor.analyze:
+1. Intenta leer RiskManagementRepository.getAnalyzeData() para deviceTokenCookie y deviceTokenFSO; si falla, usa cadenas vacias.
+2. Crea AnalyzeGenericBasicData con generalEvent transactional, eventType expressPayment, configurationKey expressPayment y GenericTransactionData.
+3. Llama RiskManagementRepository.analyze.
+4. RiskManagementRepository verifica SessionManager.canUseAnalyze() y delega a RiskManagementRemoteDatasource.
+5. La fuente remota envia V5 POST a EndpointConstants.analyze.
+6. AnalyzeHelper.shared.analyze procesa la respuesta.
+7. El interactor requiere userState "VERIFIED".
+8. Obtiene transactionID y sessionID de la respuesta.
+9. Guarda AnalyzeRealmModel mediante saveAnalyzeDataInRealm. En la implementacion local, el error de guardado se registra, no se propaga.
+10. Construye PaymentOrchestratorRequestModel y guarda PaymentTransactionRealmModel mediante TransactionsPaymentRepository.saveTransactionsPaymentInternalRealm.
+
+Nota: la solicitud GenericTransactionData observada establece accountTypeFrom a model.typeAccountTo y accountTypeTo tambien a model.typeAccountTo. Se registra tal cual, sin inferir si es intencional.
+
+3.4 Resultado ALLOW y endpoint de pago
+
+En .success:
+1. Guarda NewTransactionInternalRealmModel con flow .remittanceProcess y challengeType .other.
+2. El repositorio devuelve el UUID interno.
+3. remittancePaymentTransaction(internalId:) carga el modelo Realm por ID.
+4. NewTransactionInternalRealmModelMapper lo transforma a NewRecentTransactionModel.
+5. generateRemittancePaymentRequestModel mapea:
+   remittanceNumber, typeAccountTo, correlID, accountTo, entity,
+   transactionId, currencyAccountFrom, cambioDivisa y otherInfo.
+   operatorName se establece a cadena vacia.
+6. RemittancePaymentRemoteDataSource envia V10 POST a EndpointConstants.remittancePayment.
+7. En exito se guarda RecentTransactionEntity mediante TransactionsPaymentRepository.
+8. Se ejecuta clearTransactionData despues del switch del resultado remoto, tanto para respuesta exitosa como fallida del endpoint.
+
+Si falla la lectura del modelo Realm o su transformacion, el repositorio devuelve .notFound. La fuente remota mapea NetworkingError, AsyncError a .empty y otros a .unknown.
+
+3.5 Proceed Payment / confirmacion de duplicado
+
+RemittancePaymentInteractor.proceedWithPayment:
+1. Lee RemittanceTransactionDataRealmModel temporal.
+2. Lo convierte a NewTransactionRequestModel.
+3. Llama paymentFlow con isDuplicatedTransaction = true, omitiendo la comprobacion local.
+4. Ejecuta Analyze otra vez y, segun el resultado, el pago.
+
+No llama TransactionsPaymentRepository.proceedPaymentBatch ni un proceed general. Si no hay estado temporal, devuelve el error recibido. La persistencia temporal captura errores sin reportarlos al llamador, asi que una escritura fallida puede manifestarse mas tarde como ausencia de datos.
+
+3.6 Retry, OTP y biometria
+
+RemittanceRetryInteractor.retryRemittance valida:
+- model.remittanceNumber como accountFrom.
+- transactionData.accountNumber como accountTo.
+- transactionData.amount como amount.
+
+Luego crea AnalyzeConfigurations(eventType: .remittance, configurationKey: .remittance, typeFlow: .retryRemittanceProcess) y llama RSA2FactorProvider.analyzeTransactional con un PaymentTransactionRequestModel construido con los datos de cuenta, monto y moneda.
+
+RSA2FactorProvider:
+1. Crea AnalyzeGenericBasicData y GenericTransactionData.
+2. Llama RiskManagementRepository.analyzeRequest y analyze.
+3. Interpreta resultado con AnalyzeHelper y exige userState VERIFIED.
+4. Obtiene transactionID.
+5. Persiste AnalyzeRealmModel.
+
+El interactor guarda RemittanceRetryInput en RemittanceRetryInputRealmModel antes de manejar el resultado:
+- .success: convierte RemittanceRetryInput + transactionId a RemittanceRetryRequestModel y llama retryRemittance.
+- .token: notifica tokenChallenge.
+- .biometric: notifica biometricChallenge.
+- .error: entrega el error.
+- .question y .enrollment: no hacen nada en los casos observados.
+
+Endpoint remoto:
+RemittanceRetryRemoteDatasource.retryRemittance envia V5 POST a EndpointConstants.retryRemittance. El JSON contiene entity, remittanceNumber y transactionId.
+
+OTP:
+callAuthenticateToken -> RSA2FactorProvider.validateTokenAuthentication.
+El provider recupera de AnalyzeRealmModel deviceRequest, SessionInfo y eventType; RiskManagementRemoteDatasource envia a EndpointConstants.tokenNotify. Si errorCode == "0000", devuelve el transactionID de la respuesta.
+Con ese ID, el interactor carga el retry input persistido y vuelve a llamar el endpoint retry.
+
+Biometria:
+callBiometricNotify -> RSA2FactorProvider.validateBiometricAuthentication.
+El provider recupera el mismo estado Analyze, envia AuthenticateBiometricNotify a EndpointConstants.notifyBiometric y usa el transactionID de respuesta para retry. Recorre las minutiae recibidas y solo propaga error al llegar al ultimo elemento segun el tag observado.
+
+Errores de autenticacion de OTP/biometria limpian el estado de retry. Si el endpoint retry falla en la ruta inmediata .success de Analyze, el error se propaga al catch exterior, pero no se observa cleanup explicito en ese camino.
+
+Facial:
+No se encontro llamada a validateBiometricFacialAuthentication en RemittanceRetryInteractor ni a analyzeTransactionalBiometricFacial en los flujos actuales de remesas. El provider compartido si soporta facial, pero no se observa que remesas lo use.
+
+======================================================================
+4. DEPENDENCIAS REALM QUE LOS CONTRATOS NO PUEDEN AISLAR
+======================================================================
+
+- TransactionsPaymentRepositoryProtocol expone ExchangeRateEntity y PaymentTransactionRealmModel; el contrato local expone ademas BatchPaymentTransactionRealmModel.
+- RiskManagementRepositoryProtocol y RiskManagementLocalDatasourceProtocol exponen AnalyzeRealmModel y AnalyzeEntity y declaran saveAnalyzeDataInRealm.
+- ProductRepositoryProtocol expone TransactionAccountValidatedEntity, que hereda de Realm Object.
+- ProductLocalDataSourceProtocol expone RequestPerSessionRealmModel, tambien Realm Object.
+- RSA2FactorProviderProtocol no declara tipos Realm, pero llama contratos de riesgo que si los declaran.
+- MulticurrencyRepositoryProtocol no expone tipos Realm; la implementacion local actual utiliza ExchangeRateEntity en Realm.
+- TransactionsPaymentRepository usa RealmManager.shared en fetchRecentTransactions para contar recientes; ese acceso no pasa por la dependencia local inyectada.
+- RemittancePaymentLocalDataSource accede directamente a Realm para estado transaccional e informacion de productos.
+- StorageProvider hace seleccion global de backends; no representa un contrato de almacenamiento aislado por modulo.
+
+Los contratos permiten reemplazar algunas implementaciones, pero los contratos relevantes no son tecnologicamente independientes. Las implementaciones actuales mantienen operaciones Realm y hay accesos fuera de los limites inyectables.
+
+======================================================================
+5. ESTADO MINIMO REQUERIDO POR REMESAS
+======================================================================
+
+NewTransactionInternalRealmModel
+Archivo: BPDCoreLibrary/Data/Realm/NewTransactionInternalRealmModel.swift
+Propiedades: id, sessionID, transactionID, transactionType, accountFrom, typeAccountFrom, currencyAccountFrom, accountTo, typeAccountTo, currencyAccountTo, amountFrom, amountTo, interTradeNumber, beneficiaryName, desc, contractNumber, cambioDivisa, transactionFlow, challengeType, statementInquiry, correlID, entity, remittanceNumber, receiverOccupation, receivePurposeTrx, relationShipToSender, receiverIntended y creditCardStatus.
+
+NewTransactionInternalRealmModelMapper, en BPDCoreLibrary/Data/Mapper/NewTransactionInternalRealmModelMapper.swift, mapea los campos a NewRecentTransactionModel.
+El request final de remesa consume remittanceNumber, typeAccountTo, correlID, accountTo, entity, transactionID, currencyAccountFrom, cambioDivisa y los cuatro campos otherInfo. operatorName se envia vacio. sessionID y challengeType se guardan pero el mapper de request no los usa.
+
+AnalyzeRealmModel
+Archivo: BPDCoreLibrary/Data/Realm/AnalyzeRealmModel.swift
+Propiedades: generalEvent, eventType, configurationKey, sessionId, transactionId, transactionData, actionCode, challengeType, deviceTokenCookie, deviceTokenFSO, autentikarInstance y typeFlow.
+El provider usa eventType, sessionId, transactionId, device tokens e instancia facial al armar notificaciones de autenticacion. El pago recibe transactionID de Analyze para construir el request.
+
+GenericTransactionRealmModel
+Definido en el mismo archivo que AnalyzeRealmModel. Propiedades: bankCode, accountFrom, accountTypeFrom, accountTo, accountTypeTo, moneyTo, amount, beneficiaryName, clientName, effectiveDate y moneyFrom.
+Se genera para Analyze; no se encontro lectura posterior de sus propiedades en la ruta de remesas.
+
+AnalyzeEntity
+Archivo: BPDCoreLibrary/Modules/Transactions/RSA/Data/Model/Local/AnalyzeDataRealmModel.swift
+Propiedades: generalEvent, eventType, configurationKey, sessionId, transactionId, transactionData, actionCode, challengeType, deviceTokenCookie, deviceTokenFSO y typeFlow. No tiene autentikarInstance.
+Remesas guarda AnalyzeRealmModel en los flujos observados; AnalyzeEntity se elimina durante cleanup, pero no se encontro lectura/escritura desde el flujo actual de Payment/Retry.
+
+TransactionAccountValidatedRealmModel
+Archivo: BPDCoreLibrary/Data/Realm/TransactionAccountValidatedRealmModel.swift
+Propiedades: number, type, currency, name e isAccountFrom.
+El local source de remesas declara getter, sin llamada observada en Payment/Retry. Retry lo incluye en cleanup.
+
+TransactionParametersRealmModel y TransactionFlowEntity
+Archivo: BPDCoreLibrary/Modules/Transactions/TransactionsPayment/Data/Model/Local/TransactionFlowStatusRealmModel.swift
+TransactionParametersRealmModel almacena cuentas, monedas, tipos, amount, transactionType, transactionDescription, beneficiaryName, intertrade, bankCode, biometric, penalty, amountFrom y amountTo. TransactionFlowEntity almacena id, action y result.
+El flujo remittance revisado no invoca los metodos de guardar/leer esos valores; el cleanup compartido si los elimina.
+
+RecentTransactionEntity
+Archivo: BPDCoreLibrary/Modules/Transactions/TransactionsPayment/Data/Model/Local/RecentTransactionEntity.swift
+Propiedades: accountFrom, typeAccountFrom, currencyAccountFrom, accountTo, typeAccountTo, currencyAccountTo, beneficiaryName, amount, date, transactionCategory, subTransactionCategory y details.
+Remesas la guarda al completar el pago y la lee indirectamente para duplicados. El comparador usa accountFrom, accountTo y amount; date se usa para la vigencia. No tiene user ID ni session ID.
+
+PaymentTransactionRealmModel
+Archivo: BPDCoreLibrary/Modules/Transactions/TransactionsPayment/Data/Model/Local/PaymentTransactionRealmModel.swift
+Propiedades: id, transactionType, cuentas/tipos/monedas, amountFrom/To, interTradeNumber, contractNumber, transactionId, transactionFlow, penalty y beneficiaryName.
+Remesas la guarda mediante el repositorio compartido antes de completar Analyze, pero su repositorio especifico recupera NewTransactionInternalRealmModel. No se encontro lectura remittance de PaymentTransactionRealmModel. Este modelo no contiene todos los campos remesa (entity, remittanceNumber, otherInfo).
+
+Estado necesario por etapa:
+- Continuacion de duplicado: NewTransactionRequestModel completo, guardado en RemittanceTransactionDataRealmModel.
+- Pago autorizado: datos de remesa y transactionID de Analyze en NewTransactionInternalRealmModel.
+- Retry: RemittanceRetryInput (entity/remittanceNumber) mas datos de cuenta/monto/moneda entregados al inicio y estado Analyze para challenge.
+- OTP/biometria: sessionId, transactionId, eventType, tokens y request de retry guardados.
+
+======================================================================
+6. ACCESO EXCLUSIVAMENTE SQLITE A PRODUCTOS
+======================================================================
+
+ProductSQLiteModel:
+Archivo: BPDCoreLibrary/Modules/Dashboard/Products/Data/Model/Local/ProductSQLiteModel.swift
+Columnas incluyen id, type, number, currency, balances, alias, relacion, hidden, imagenes, nombre, transactionsAllowed, prodCode y entranceTimestamp. id se forma con numero + "-" + moneda.
+
+Filtros existentes:
+- filterByNumber(_:)
+- filterByNumberAndCurrency(_:currency:)
+
+No se encontro metodo existente de consulta por ID o tipo. ProductLocalDataSource tiene findProductInSQLite(_:_:), que usa SQLiteManagerProtocol.fetchFirst y transforma a Product. Este metodo no forma parte del protocolo local ni del contrato ProductRepository.
+
+StorageProvider:
+Archivo: BPDCoreLibrary/Managers/Storage/StorageProvider.swift
+- sqlFlows nil -> Realm.
+- Payload existente y dashboard ausente -> Realm.
+- dashboard habilitado -> SQLite.
+- Un error de consulta SQLite no produce fallback a Realm.
+- No existe SqlFlow de remesas. Los flows declarados son dashboard, accountDetails, transactionHistorical, sharesCertificates, ccdetails y unknown.
+
+Resultados:
+- Tabla sin productos y fetchAll -> success([]).
+- Sin producto al buscar -> failure(.notFound).
+- Excepcion de query en helper -> failure(.cacheOperationFailed).
+- El camino normal por ProductRepository/ProductLocalDataSource usa el selector StorageProvider, no garantiza SQLite.
+- Se puede consultar el SQLiteManager directamente o invocar el helper SQLite de ProductLocalDataSource concreto, pero no es un metodo del contrato.
+
+Carga/actualizacion:
+ProductInteractor obtiene datos remotos y en algunas estrategias los guarda.
+ProductLocalDataSource.saveProducts mapea los productos a Realm y ProductSQLiteModel, actualiza Realm, elimina IDs obsoletos SQLite y hace upsert SQLite. No es una transaccion conjunta Realm+SQLite, ni tiene rollback entre ambas escrituras.
+Los flujos de dashboard no se modifican en esta investigacion.
+
+======================================================================
+7. DUPLICADOS E IDEMPOTENCIA
+======================================================================
+
+Para PaymentTransactionRequestModel, TransactionsPaymentLocalDataSource.isDuplicatedTransaction compara en RecentTransactionEntity:
+- accountFrom
+- accountTo
+- amountFrom (contra amount guardado)
+
+No compara moneda, tipo, category, subcategory, sessionId, usuario, correlID ni transactionID. No restringe la lectura a transacciones de remesas: puede comparar transacciones recientes de otros modulos.
+
+La antiguedad se decide con Double.isOldTransaction(), que llama SessionManager.getDuplicatedTransactionSchedule(). Si Unleash no esta activo o no hay scheduler cacheado, el fallback es 30 minutos. Si esta habilitado, cantidad y unidad vienen de configuracion; no se confirma el valor runtime.
+
+getRecentTransaction elimina expiradas y filtra por fecha. Si falla lectura/borrado, captura el error y devuelve []. Por tanto, error de persistencia puede traducirse en "no duplicada".
+
+Remesas guarda RecentTransactionEntity solo tras respuesta exitosa del endpoint de pago. La solicitud de remesa no establece expresamente categoria/subcategoria al guardar.
+
+Idempotencia:
+- No se encontro campo/header de idempotencia separado.
+- Analyze transactionID se envia en el request de pago/retry, pero su contrato de idempotencia en backend no se verifica.
+- correlID se persiste y se envia; no participa en el comparador.
+- No hay manejo local explicito de timeout, consulta posterior de estado ni reconciliacion de respuesta incierta.
+- En timeout, el codigo puede no guardar la transaccion como reciente aunque el servidor la haya procesado. La garantia del backend no puede confirmarse por el codigo cliente.
+
+======================================================================
+8. CICLO DE VIDA Y LIMPIEZA
+======================================================================
+
+RemittancePaymentLocalDataSource.clearTransactionData elimina por tipo:
+NewTransactionInternalRealmModel, RemittanceTransactionDataRealmModel, AnalyzeRealmModel y AnalyzeEntity.
+No aplica filtro por usuario, sesion o transaccion. Captura errores y los registra, sin propagarlos.
+
+RemittanceRetryLocalDataSource.clearRealmData elimina:
+TransactionAccountValidatedRealmModel, AnalyzeRealmModel, AnalyzeEntity y RemittanceRetryInputRealmModel.
+Tambien es global por tipo.
+
+TransactionsPaymentLocalDataSource.clearTransactionData elimina numerosos modelos globales compartidos, incluidos TransactionAccountValidatedRealmModel/Entity, NewTransactionInternalRealmModel, AnalyzeRealmModel/Entity, PaymentTransactionRealmModel, ExchangeRateEntity, TransactionParametersRealmModel, TransactionFlowEntity y modelos de batch/otros pagos.
+El borrado es secuencial; error en un borrado salta al catch y puede dejar limpieza parcial. No se observa transaccion atomica de cleanup.
+
+Momentos observados:
+- Payment: limpia despues de Analyze success/error y de intento del endpoint final.
+- Payment challenges y ramas question/enrollment/default no ejecutan el cleanup comun de ese camino.
+- Retry: limpia tras exito y ante error de las notificaciones OTP/biometria.
+- Error del endpoint retry en la ruta inmediata success: no hay cleanup explicito antes de propagar el error.
+- No hay metodo publico de cancelacion/cleanup de RemittancePaymentUseCase.
+- No se retiene una Task cancelable del flujo en los use cases; interrupcion del proceso puede dejar objetos Realm.
+
+BPDCoreSdk.logout elimina varios modelos, incluidos NewTransactionInternalRealmModel, AnalyzeRealmModel y TransactionAccountValidatedRealmModel/Entity, y limpia la sesion. No incluye en la lista RemittanceTransactionDataRealmModel, RemittanceRetryInputRealmModel, RemittanceHistoryRealmModel ni RecentTransactionEntity.
+
+SessionManager.clean limpia credenciales y estado de sesion, no Realm. El flujo de expiracion de trackSession limpia la sesion y notifica el evento; no se observo que llame automaticamente cleanup transaccional de remesas.
+
+unrollment ejecuta RealmManager.unrollmentRealm y SQLiteManager.unrollSQLite. La limpieza SQLite borra filas de las tablas existentes, salvo exclusiones. No se encontro registro central de limpiadores SQLite por modulo ni por transaccion. La llamada de unrollSQLite observada en SDK es para unrollment, no logout normal.
+
+======================================================================
+9. CONCURRENCIA DE SQLITE
+======================================================================
+
+SQLiteManager:
+Archivo: BPDCoreLibrary/Modules/Core/Managers/SQLiteManager.swift
+
+- Es final y declara conformidad SQLiteManagerProtocol & Sendable.
+- No es actor. No expone lock, cola serial, conexion compartida o pool.
+- Cada operacion abre una Connection mediante connect()/connectAndCreate().
+- No retiene conexion como estado.
+- El protocolo contiene metodos sincronicos que lanzan errores; no hay comprobacion explicita de cancelacion Task.
+- upsertReplace(models:) y upsertWithConflicts usan db.transaction.
+- Otras operaciones fetch/delete/upsert individual no forman una transaccion de mas alto nivel.
+- transactionalUpsertReplaceManaged hace insertMany, pero el codigo mostrado no abre un bloque db.transaction explicito.
+- ProductLocalDataSource.saveProducts separa delete SQL y upsert SQL, y los combina con una escritura Realm sin transaccion conjunta.
+- El Sendable del manager no demuestra serializacion ni consistencia entre operaciones concurrentes.
+- No se encontro manejo propio de escrituras simultaneas, retry ante lock/busy o cancelacion.
+- Algunos errores se transforman en cacheOperationFailed/unavailable/unknown segun el caller; migraciones capturan y registran errores.
+
+No hay garantia global implementada/documentada en este codigo para evitar inconsistencias entre operaciones concurrentes, ni para atomicidad entre Realm y SQLite.
+
+======================================================================
+10. MODELOS PUBLICOS REUTILIZABLES
+======================================================================
+
+BPDRemittancePaymentRequestModel
+Archivo: BPDCoreLibrary/Data/Public/BPDRemittancePaymentRequestModel.swift
+Propiedades publicas mutables opcionales: remittanceNumber, accountType, correlID, accountNumber, currencyAccount, entity, operatorName, cambioDivisa, otherInfo. Inicializador vacio y completo publicos. No tiene conversion Realm en ese archivo.
+
+BPDRemittancePaymentOtherInfoRequestModel
+Mismo archivo. Cuatro strings mutables: receiverOccupation, receivePurposeTrx, relationShipToSender, receiverIntended. Inicializador vacio y completo publicos. Sin Realm en ese archivo.
+
+RemittancePaymentRequestModel
+Archivo: BPDCoreLibrary/Request/Remittance/RemittancePaymentRequestModel.swift
+DTO Codable con remittanceNumber, accountType, correlID, accountNumber y entity opcionales; initializer publico. Es distinto del input BPD anterior.
+
+RemittancePrepareRequestModel / RemittanceGetRequestModel
+Archivos bajo BPDCoreLibrary/Request/Remittance/, modelos Codable con propiedades publicas opcionales e inicializadores publicos.
+Hay declaraciones homonimas bajo BPDCoreLibrary/Data/Requests/Remittance/. Una de las variantes prepare incluye cambioDivisa. Con la inspeccion de estas declaraciones no se determina inclusion/seleccion de ambas rutas en el target.
+
+RemittanceRetryInput
+Archivo: BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Public/RemittanceRetryInput.swift
+Campos entity y remittanceNumber; initializer publico. toInternalModel(transactionId:) crea DTO de request, no objeto Realm.
+
+RemittanceTransactionDataInput
+Mismo archivo. accountNumber, accountType, amount, currency; initializer publico. No referencia Realm.
+
+RemittanceRetryOutput
+Archivo: BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Public/RemittanceRetryOutput.swift
+errorCode, errorDescription y transaction opcional son publicos. Tiene initializer interno desde respuesta y otro publico.
+
+RemittanceTransactionOutput
+Mismo archivo. Tiene initializer publico, pero sus propiedades se declaran sin public, de modo que su acceso es internal.
+
+RemittanceHistoryRequestModel
+Archivo: BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Remote/RemittanceHistoryRequestModel.swift
+dateFrom, dateTo y filtros opcionales. Inicializador publico por Date y uno interno por strings. El request no contiene Realm.
+
+RemittanceHistory, RemittanceHistoryMainInfo, RemittanceHistoryOtherInfo y RemittanceTRXInfo
+Archivo: BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/RemittanceHistory.swift
+Tipos publicos con fechas, importes, estado, entidades, remesa e informacion relacionada. RemittanceHistory contiene init(model: RemittanceHistoryRealmModel) y extension toLocalModel() -> RemittanceHistoryRealmModel. El tipo publico parece agnostico por sus campos, pero el archivo contiene conversion Realm. Los inicializadores de conversion observados no son publicos.
+
+BPDRemittancePaymentResponseModel y BPDTransactionPayment
+Archivo: BPDCoreLibrary/Data/Public/BPDRemittancePaymentResponseModel.swift
+Tipos publicos de respuesta con transaction/errorCode/errorDescription y propiedades de respuesta. No se observo conversion Realm en el archivo.
+
+BPDRemittanceCategoryListModel y BPDRemittanceDetailListModel
+Archivos BPDCoreLibrary/Data/Public/BPDRemittanceCategoryListModel.swift y BPDCoreLibrary/Data/Public/BPDRemittanceDetailListModel.swift.
+Tipos publicos de listas; inicializadores parametrizados mostrados no declaran public.
+
+PrepareRemittanceOutput y PrepareRemittanceResponseOutput
+Archivo: BPDCoreLibrary/Data/Response/Remittance/PrepareRemittanceResponseModel.swift
+DTOs publicos y mapper de respuesta remota; no se observo dependencia Realm.
+
+RemittanceClaimInput
+Archivo: BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Remote/RemittanceClaimRequestModel.swift
+Campos publicos claimRemittance, remittanceNumber y entity; initializer publico. toInternalModel crea DTO de red, no Realm.
+
+Product
+Archivo: BPDCoreLibrary/Modules/Dashboard/Products/Data/Model/Remote/Response/Product.swift
+Clase publica con tipo, numero, moneda, balances, alias, relacion, visibilidad, bin, URLs, productName, transactionsAllowed, prodCode e isNew. Tiene initializer publico con datos de producto. Tambien contiene init(model: DashboardRealmAccountModel), init(model: ProductRealmModel) y toLocalModel() -> DashboardRealmAccountModel. El tipo base puede construirse sin Realm, pero su implementacion incluye mappers Realm.
+
+Contratos que pueden consumirse como datos sin ejecutar logica Realm: los DTOs de request/response con campos de valor indicados arriba. Esto no implica que los use cases o repositorios que los producen/consumen eviten Realm.
+
+======================================================================
+11. TELEMETRIA
+======================================================================
+
+LoanPaymentV2:
+Archivo: BPDCoreLibrary/Modules/Transactions/LoanPaymentV2/Domain/UseCase/LoanPaymentUseCaseV2.swift
+Usa DynatraceMonitor.trackAction para prepareLoanPayment, proceedWithPayment, validateTokenAuthentication, validateBiometricAuthentication y validateBiometricFacialAuthentication. El nombre se deriva del endpoint; methodName indica operacion. Registra logs de entrada y resultado.
+
+CreditCardWithrawalUseCase:
+Archivo: BPDCoreLibrary/Modules/Transactions/WithdrawalCreditCardV2/Domain/UseCase/CreditCardWithrawalUseCase.swift
+Usa trackAction para preparar, proceder y autenticar con token, biometria y facial, con endpoint/methodName y logs de entrada/salida.
+
+TerritorialDivisionUseCase:
+Archivo: BPDCoreLibrary/Modules/TerritorialDivision/Domain/UseCase/TerritorialDivisionUseCase.swift
+Valida sesion manualmente con DynatraceMonitor.validateActiveSession y registra logs; los metodos de streams revisados no usan trackAction.
+
+DynatraceMonitor:
+Archivo: BPDCoreLibrary/Modules/Core/Dynatrace/DynatraceMonitor.swift
+trackAction crea DTXAction/contexto, verifica sesion y ejecuta el use case. Reporta errores de red mediante reportError y errores no-red como eventos. trackGenericResultAction tambien deja la accion. No asigna explicitamente transactionID, correlID, user ID o idempotency key.
+
+RemittancePayment:
+RemittancePaymentUseCase/interactor usa LoggingManager para llamadas, resultados y errores de validacion. No se encontro uso explicito de DynatraceMonitor, DTXAction ni correlacion Dynatrace en el modulo de remesas. ProductRepository si usa wrapper generico de Dynatrace para operaciones de producto.
+
+Datos sensibles:
+No se encontro en los patrones revisados una regla sistematica explicita para redactar datos financieros. ProductLocalDataSource registra mensajes que interpolan numero de cuenta y, en otra ruta, moneda. Esto no demuestra comportamiento de herramientas externas no visibles, pero el codigo inspeccionado no establece garantia de redaccion general.
+
+======================================================================
+12. LIMITACIONES Y DATOS NO CONFIRMADOS
+======================================================================
+
+- No se confirma idempotencia o reconciliacion del backend, unicidad de transactionID ni el comportamiento ante respuesta incierta.
+- El scheduler de duplicados efectivo depende de Unleash; el fallback observado es 30 minutos.
+- No se confirma el feature flag SQLite activo en runtime, ni que la tabla de productos tenga contenido en una instalacion concreta.
+- No se confirma el comportamiento interno del driver SQLite bajo contencion de escrituras ni la politica del SDK ante cancelacion externa.
+- El flujo principal de RemittancePayment señala un challenge OTP pasando un UUID interno, pero no expone en ese use case un metodo de validacion de token. El codigo examinado no confirma como el consumidor completa ese challenge de pago.
+- No se ejecutaron builds ni pruebas: la investigacion fue de solo lectura.
+
+CONCLUSION
+
+Las implementaciones compartidas permiten cierta inyeccion, pero los contratos de riesgo y pagos exponen tipos Realm, las implementaciones actuales persisten estado transaccional en Realm y existen accesos directos que el reemplazo de un data source no intercepta. El camino de productos puede consultar SQLite, pero la seleccion normal depende de un feature flag global y RemittancePayment consulta Realm directamente.
+
+Por tanto, el codigo actual no demuestra que RemittancePaymentV2 pueda obtener aislamiento completo de Realm usando exclusivamente los contratos compartidos existentes. Esta conclusion describe el estado observado y no propone una implementacion alternativa.
+
+======================================================================
+MATRIZ FINAL
+======================================================================
+
+Componente: Pagos compartidos
+Contrato existente: TransactionsPaymentRepositoryProtocol
+Implementacion actual: TransactionsPaymentRepository
+Dependencia Realm: Si; local Realm y acceso directo a RealmManager.shared
+Posibilidad de inyectar otra implementacion: Si, mediante constructor; permanece el bypass Realm interno en la implementacion actual
+Tipos Realm expuestos: ExchangeRateEntity, PaymentTransactionRealmModel
+Consumidores externos: Pagos, transferencias, batch, remesas y provider transaccional
+Evidencia: BPDCoreLibrary/Modules/Transactions/TransactionsPayment/Data/Repository/TransactionsPaymentRepository.swift
+
+Componente: Data source local de pagos
+Contrato existente: TransactionsPaymentLocalDataSourceProtocol
+Implementacion actual: TransactionsPaymentLocalDataSource
+Dependencia Realm: Si
+Posibilidad de inyectar otra implementacion: Si, RealmManagerProtocol y protocolo local
+Tipos Realm expuestos: ExchangeRateEntity, PaymentTransactionRealmModel, BatchPaymentTransactionRealmModel
+Consumidores externos: TransactionsPaymentRepository y modulos que lo inyectan
+Evidencia: BPDCoreLibrary/Modules/Transactions/TransactionsPayment/Data/Datasource/TransactionsPaymentLocalDataSource.swift
+
+Componente: Data source remoto de pagos
+Contrato existente: TransactionsPaymentRemoteDataSourceProtocol
+Implementacion actual: TransactionsPaymentRemoteDataSource
+Dependencia Realm: No en el contrato remoto
+Posibilidad de inyectar otra implementacion: Si, NetworkManagerProtocol / data source protocol
+Tipos Realm expuestos: Ninguno
+Consumidores externos: TransactionsPaymentRepository
+Evidencia: BPDCoreLibrary/Modules/Transactions/TransactionsPayment/Data/Datasource/TransactionsPaymentRemoteDataSource.swift
+
+Componente: Gestion de riesgo
+Contrato existente: RiskManagementRepositoryProtocol
+Implementacion actual: RiskManagementRepository
+Dependencia Realm: Si, delegada al local source
+Posibilidad de inyectar otra implementacion: Si, fuentes local/remota por protocolo
+Tipos Realm expuestos: AnalyzeRealmModel, AnalyzeEntity
+Consumidores externos: RSA, pagos y flujos que requieren Analyze
+Evidencia: BPDCoreLibrary/Modules/Transactions/RSA/Data/Repository/RiskManagementRepository.swift
+
+Componente: Data source local de riesgo
+Contrato existente: RiskManagementLocalDatasourceProtocol
+Implementacion actual: RiskManagementLocalDatasource
+Dependencia Realm: Si, directa
+Posibilidad de inyectar otra implementacion: Si, RealmManagerProtocol y protocolo local
+Tipos Realm expuestos: AnalyzeRealmModel, AnalyzeEntity
+Consumidores externos: RiskManagementRepository y RSA provider
+Evidencia: BPDCoreLibrary/Modules/Transactions/RSA/Data/Datasource/RiskManagementLocalDatasource.swift
+
+Componente: RSA 2FA
+Contrato existente: RSA2FactorProviderProtocol
+Implementacion actual: RSA2FactorProvider
+Dependencia Realm: Indirecta mediante Risk Management
+Posibilidad de inyectar otra implementacion: No desde TransactionInteractorProvider; este instancia RSA2FactorProvider
+Tipos Realm expuestos: Ninguno en RSA2FactorProviderProtocol
+Consumidores externos: Retry de remesas y otros flujos transaccionales
+Evidencia: BPDCoreLibrary/Modules/Core/Provider/RSA2FactorProvider.swift; BPDCoreLibrary/Modules/Transactions/TransactionInteractorProvider.swift
+
+Componente: Productos
+Contrato existente: ProductRepositoryProtocol / ProductLocalDataSourceProtocol
+Implementacion actual: ProductRepository / ProductLocalDataSource
+Dependencia Realm: Dual Realm/SQLite por feature flag; remesas consulta Realm directamente
+Posibilidad de inyectar otra implementacion: Si en repository/data source; el camino habitual depende de StorageProvider global
+Tipos Realm expuestos: TransactionAccountValidatedEntity, RequestPerSessionRealmModel
+Consumidores externos: Dashboard y modulos que consultan productos/cuentas
+Evidencia: BPDCoreLibrary/Modules/Dashboard/Products/Data/Repository/ProductRepository.swift; BPDCoreLibrary/Modules/Dashboard/Products/Data/Datasource/ProductLocalDataSource.swift
+
+Componente: Multicurrency
+Contrato existente: MulticurrencyRepositoryProtocol
+Implementacion actual: MulticurrencyRepository con local Realm
+Dependencia Realm: Si en la implementacion local; no en el contrato del repositorio
+Posibilidad de inyectar otra implementacion: Si, local/remota por protocolo
+Tipos Realm expuestos: Ninguno en el contrato de repository
+Consumidores externos: Provider transaccional y pagos multidivisa
+Evidencia: BPDCoreLibrary/Modules/Transactions/Multicurrency/Data/Repository/MulticurrencyRepository.swift
+
+Componente: Pago de remesas
+Contrato existente: RemittancePaymentRepositoryProtocol
+Implementacion actual: RemittancePaymentRepository
+Dependencia Realm: Si; el local source consulta y guarda modelos Realm
+Posibilidad de inyectar otra implementacion: Constructor interno admite protocolos; el coordinator/use case publico instancia concretos
+Tipos Realm expuestos: Los tipos Realm aparecen en el contrato local de remesas, no en el protocolo de repository
+Consumidores externos: Use case/interactor de remesas
+Evidencia: BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Repository/RemittancePaymentRepository.swift; BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Datasource/Payment/RemittancePaymentLocalDataSource.swift
+
+Componente: Retry de remesas
+Contrato existente: RemittanceRetryRepositoryProtocol
+Implementacion actual: RemittanceRetryRepository
+Dependencia Realm: Si, mediante data source local
+Posibilidad de inyectar otra implementacion: Constructor interno admite protocolos; el coordinator actual instancia concretos
+Tipos Realm expuestos: No en el protocolo repository; modelos Realm en local
+Consumidores externos: Use case de retry y flujos OTP/biometria
+Evidencia: BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Repository/RemittanceRetryRepository.swift; BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Datasource/Retry/RemittanceRetryLocalDataSource.swift
+
+FIN DEL INFORME
