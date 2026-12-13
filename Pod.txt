@@ -1,18 +1,679 @@
-Debe ser  modularizado, kmp ready, async await, 3 layered and so on
+# Investigación de la arquitectura interna del SDK
 
-Proyectos de referencias
+## 1. Objetivo
 
-CreditCardWithrawalUseCase
-LoanPaymentV2
-TerritorialDivisionUseCase
-SQLiteManager.swift
-SQLiteMigrationManager.swift
-SharesCertificatesSQLiteModel.swift
-DebitCardDetailsSQLiteModel.swift
+Actúa como un Senior iOS Software Architect especializado en Swift, arquitectura modular, Clean Architecture, Swift Concurrency y Kotlin Multiplatform Readiness.
 
-Objetivo de todo esto
+Necesito que realices una investigación profunda de la arquitectura existente en este SDK para proporcionar contexto técnico a otro arquitecto que posteriormente diseñará la migración de un módulo.
 
-Nuestro objetivo es pasar a la nueva arquitectura  con las mejores practicas de swift sin 
-Presenter ni interactor todo lo relacionado a RemittancePayment básicamente todo lo que esta en esa carpeta esa no se modificara ni ningúnno de sus archivos crearemos una RemittancePaymentV2 en la cual crearemos todo la migración es decir nuevos archivos implementaciones y todo lo nuevo de la nueva arquitectura sin realm con sqlite teniendo en cuenta si aplica alguna migración de estos 
-Con la buena telemetría de dynatrace que sea fácil de mantenter respetando los principios solid y las buenas prácticascticas de arquitectura como kiss y las demás 
-Analizando los archivos anteriores ósea los modulos de referencias y sus implementaciónnes validando sus debilidades y fortalezas analizando su arquitectura forma de codificar y estilo de espaciado y comentarios para crear nuestro nuevo modulo basado en los estándares de ellos debe ser tipado y buscando evitar fallos futuros un manejo correctos de errores para a la hora de aplicar las view poder trackearlo como esta en los módulos de referencias el objetivo es no tener un problema a largo plazo ni deuda técnica y que esto soporte carga de usuarios o falla de usuarios futuras tenemos que prevenir sin romper la lógica ya estructurada el otro objetivo es que al momento de migrar la vista solo sea cambiar el use case y ponerle algunas cosas nuevas como los steam en caso de las estrategia de datos como localfirts remotefirts etc… haz un análisis profundo de estos archivos para que entiendas lo que hay y lo que se debe hacer y como se debe hacer
+Tu responsabilidad es exclusivamente investigar, comprender, identificar y documentar cómo está construido actualmente el SDK.
+
+No debes diseñar ni implementar ninguna solución.
+
+## 2. Restricciones obligatorias
+
+Trabaja exclusivamente en modo de lectura y análisis.
+
+- No modifiques ningún archivo.
+- No crees archivos ni carpetas.
+- No generes implementaciones.
+- No refactorices código.
+- No propongas una arquitectura nueva.
+- No diseñes la estructura de RemittancePaymentV2.
+- No realices correcciones, aunque identifiques problemas.
+- No modifiques configuraciones.
+- No agregues dependencias.
+- No ejecutes migraciones.
+- No realices commits.
+- No modifiques las vistas.
+- No tomes decisiones sobre la futura implementación.
+
+Devuelve toda la información directamente en el chat mediante un informe Markdown organizado.
+
+## 3. Contexto general
+
+En una fase posterior se realizará la migración del módulo RemittancePayment hacia un nuevo módulo llamado RemittancePaymentV2.
+
+La intención futura es utilizar los estándares modernos del SDK:
+
+- Modularización.
+- Arquitectura de tres capas.
+- KMP Ready.
+- Async/await.
+- Eliminación de Presenter e Interactor.
+- Use Cases.
+- Persistencia SQLite en lugar de Realm, cuando corresponda.
+- Estrategias de obtención de datos.
+- Streams.
+- Telemetría Dynatrace.
+- Tipado fuerte.
+- Manejo consistente de errores.
+- Principios SOLID y KISS.
+
+Sin embargo, en esta fase no debes determinar cómo implementar estos requerimientos.
+
+Solo debes recopilar evidencia de cómo el SDK aborda actualmente estos aspectos.
+
+## 4. Referencias principales
+
+Localiza e investiga los siguientes módulos, componentes y archivos:
+
+### Referencias arquitectónicas
+
+- CreditCardWithrawalUseCase
+- LoanPaymentV2
+- TerritorialDivisionUseCase
+
+### Referencias de persistencia
+
+- SQLiteManager.swift
+- SQLiteMigrationManager.swift
+- SharesCertificatesSQLiteModel.swift
+- DebitCardDetailsSQLiteModel.swift
+
+### Módulo original
+
+- RemittancePayment
+
+Si algún nombre corresponde a un archivo y no a un módulo completo, localiza su módulo contenedor y analiza la estructura relacionada.
+
+Si existe alguna diferencia ortográfica en los nombres, identifica el nombre real utilizado en el repositorio.
+
+Sigue las dependencias hacia otros archivos cuando sean necesarias para comprender la arquitectura.
+
+## 5. Arquitectura general del SDK
+
+Investiga cómo está organizado el SDK desde su raíz.
+
+Identifica:
+
+- Módulos principales.
+- Submódulos.
+- Infraestructura compartida.
+- Componentes transversales.
+- Capas arquitectónicas.
+- Targets.
+- Packages.
+- Frameworks internos.
+- Dependencias entre módulos.
+- Límites de responsabilidad.
+- Componentes públicos e internos.
+
+Determina si la modularización corresponde a una separación física mediante targets o packages, una separación lógica mediante carpetas, o una combinación de ambas.
+
+Identifica cómo se distribuyen las tres capas arquitectónicas y cuáles son sus nombres reales dentro del SDK.
+
+Presenta un árbol de directorios representativo de la arquitectura general.
+
+Utiliza los nombres reales encontrados en el repositorio.
+
+No inventes carpetas ni completes estructuras que no existan.
+
+## 6. Distribución de carpetas y archivos
+
+Esta es una de las secciones más importantes de la investigación.
+
+Extrae la estructura completa de carpetas y archivos de los módulos relacionados con:
+
+- CreditCardWithrawalUseCase.
+- LoanPaymentV2.
+- TerritorialDivisionUseCase.
+- RemittancePayment.
+
+Presenta un árbol independiente para cada módulo.
+
+Incluye todos los archivos relevantes, aunque aparentemente tengan responsabilidades pequeñas.
+
+Para cada carpeta documenta:
+
+- Nombre exacto.
+- Ruta relativa.
+- Responsabilidad.
+- Tipos de archivos que contiene.
+- Capa arquitectónica a la que pertenece.
+- Dependencias con otras carpetas.
+
+Para cada archivo documenta:
+
+- Nombre exacto.
+- Tipo principal declarado.
+- Responsabilidad.
+- Capa arquitectónica.
+- Dependencias principales.
+- Componentes que lo consumen.
+
+Identifica si existe una estructura consistente entre los módulos modernos o si cada módulo presenta variaciones.
+
+Explica las diferencias encontradas sin decidir cuál debe utilizarse en la futura migración.
+
+## 7. Convenciones de nombres
+
+Investiga detalladamente las convenciones de nomenclatura utilizadas dentro del SDK.
+
+Analiza los nombres de:
+
+- Carpetas.
+- Archivos Swift.
+- Protocolos.
+- Implementaciones de protocolos.
+- Use Cases.
+- Repositories.
+- Data Sources.
+- Services.
+- Models.
+- Entities.
+- DTOs.
+- Mappers.
+- Errors.
+- Factories.
+- Estrategias de datos.
+- Modelos SQLite.
+- Migraciones.
+- Extensiones.
+- Componentes de telemetría.
+
+Identifica los prefijos, sufijos y patrones utilizados realmente.
+
+Determina cómo se diferencia el nombre de un contrato del nombre de su implementación.
+
+Identifica si los protocolos y sus implementaciones se encuentran en archivos separados o en el mismo archivo.
+
+Incluye ejemplos reales con sus rutas correspondientes.
+
+No sugieras nuevas convenciones.
+
+## 8. Arquitectura de tres capas
+
+Investiga cómo se materializa la arquitectura de tres capas en los módulos de referencia.
+
+Para cada capa identifica:
+
+- Nombre real.
+- Ubicación.
+- Responsabilidades.
+- Componentes permitidos.
+- Componentes existentes.
+- Dependencias.
+- Contratos.
+- Modificadores de acceso.
+
+Analiza la dirección real de las dependencias.
+
+Identifica cómo se relacionan:
+
+- Use Cases.
+- Repositories.
+- Data Sources.
+- Services.
+- Modelos de dominio.
+- Modelos remotos.
+- Modelos locales.
+- Mappers.
+- Infraestructura compartida.
+
+Determina dónde se declaran los protocolos y dónde se encuentran sus implementaciones.
+
+Identifica cómo se construyen los componentes y cómo se exponen a sus consumidores.
+
+Comprueba si la capa de presentación pertenece al SDK o si se encuentra en una aplicación consumidora externa.
+
+No asumas que la estructura corresponde exactamente a una implementación teórica de Clean Architecture.
+
+Documenta lo que realmente existe.
+
+## 9. Anatomía de los módulos de referencia
+
+Analiza individualmente los módulos modernos de referencia.
+
+Para cada uno explica:
+
+- Cómo está organizado.
+- Cuál es su punto de entrada.
+- Qué contratos expone.
+- Cómo se construyen sus dependencias.
+- Cómo se ejecutan sus operaciones.
+- Cómo accede a fuentes de datos.
+- Cómo transforma los resultados.
+- Cómo maneja los errores.
+- Cómo integra la telemetría.
+- Cómo utiliza infraestructura compartida.
+- Cómo entrega los resultados a sus consumidores.
+
+Extrae las firmas reales de los protocolos, inicializadores y métodos arquitectónicamente relevantes.
+
+Incluye fragmentos pequeños de código cuando sean necesarios para comprender un patrón.
+
+Identifica fortalezas, debilidades, inconsistencias y posibles acoplamientos existentes.
+
+No propongas soluciones para esos hallazgos.
+
+## 10. Estilo de codificación
+
+Investiga el estilo de código predominante en los módulos modernos.
+
+Presta especial atención a:
+
+- Indentación.
+- Espaciado entre propiedades.
+- Espaciado entre métodos.
+- Líneas en blanco.
+- Orden de imports.
+- Organización de propiedades.
+- Orden de inicializadores.
+- Organización de métodos.
+- Uso de extensiones.
+- Uso de MARK.
+- Comentarios.
+- Documentación.
+- Declaraciones multilínea.
+- Inicialización de dependencias.
+- Modificadores de acceso.
+- Uso de final.
+- Uso de structs, clases, enums y protocolos.
+- Uso de guard.
+- Manejo de optionals.
+- Manejo de errores.
+- Nombres de variables y parámetros.
+
+Identifica configuraciones de SwiftLint, SwiftFormat u otras reglas de estilo, si existen.
+
+Incluye ejemplos representativos del código existente que permitan comprender cómo escribe código el equipo.
+
+Diferencia las convenciones consistentes de las variaciones particulares de cada módulo.
+
+No reformatees ningún archivo.
+
+## 11. Use Cases y contratos
+
+Investiga cómo están implementados los Use Cases modernos.
+
+Identifica:
+
+- Ubicación dentro de la arquitectura.
+- Convenciones de nombres.
+- Protocolos.
+- Implementaciones.
+- Inicializadores.
+- Dependencias.
+- Firmas públicas.
+- Métodos de ejecución.
+- Modelos de entrada.
+- Modelos de salida.
+- Tipos de retorno.
+- Manejo de errores.
+- Integración con repositories.
+- Integración con telemetría.
+- Exposición hacia los consumidores.
+
+Determina si existen Use Cases genéricos, protocolos base, contratos compartidos o mecanismos reutilizables.
+
+Identifica cómo se distribuyen las responsabilidades entre diferentes Use Cases de un mismo módulo.
+
+Extrae ejemplos reales de sus declaraciones y contratos.
+
+## 12. Repositories y fuentes de datos
+
+Investiga la estructura existente de acceso a datos.
+
+Identifica:
+
+- Protocolos de repositories.
+- Implementaciones.
+- Fuentes de datos locales.
+- Fuentes de datos remotas.
+- Servicios de red.
+- Mappers.
+- DTOs.
+- Modelos de dominio.
+- Modelos de persistencia.
+
+Documenta en qué carpeta y capa se encuentra cada componente.
+
+Explica cómo se relacionan entre sí.
+
+Determina dónde se realiza la transformación de modelos y dónde se toman las decisiones relacionadas con las fuentes de datos.
+
+Identifica qué componentes son específicos de cada módulo y cuáles pertenecen a infraestructura compartida.
+
+## 13. Estrategias de datos y streams
+
+Investiga los mecanismos existentes para gestionar fuentes de datos.
+
+Identifica si el SDK contiene estrategias equivalentes a:
+
+- Local First.
+- Remote First.
+- Local Only.
+- Remote Only.
+- Caché.
+- Fallback.
+- Streams de actualización.
+
+Utiliza los nombres reales de las estrategias encontradas.
+
+Para cada mecanismo documenta:
+
+- Archivo.
+- Ruta.
+- Tipo.
+- Contrato.
+- Implementación.
+- Dependencias.
+- Forma de consumo.
+- Módulos que lo utilizan.
+- Tipo de resultado.
+- Manejo de errores.
+
+Investiga cómo se exponen los streams y cómo los consumidores reciben sus resultados.
+
+Identifica si los streams pertenecen a los Use Cases, repositories o infraestructura compartida.
+
+No determines todavía qué estrategia debería utilizar RemittancePaymentV2.
+
+## 14. Swift Concurrency
+
+Investiga cómo está incorporada Swift Concurrency en la arquitectura actual.
+
+Identifica:
+
+- Versión de Swift.
+- Deployment target.
+- Configuración de concurrencia.
+- async/await.
+- async throws.
+- AsyncStream.
+- AsyncThrowingStream.
+- AsyncSequence.
+- Actors.
+- Sendable.
+- MainActor.
+- Task.
+- Cancelaciones.
+- Continuations.
+
+Documenta los patrones reales de implementación y las capas donde se utilizan.
+
+Identifica cómo se integran servicios antiguos basados en callbacks con las implementaciones modernas.
+
+Extrae ejemplos representativos.
+
+No introduzcas nuevos mecanismos de concurrencia.
+
+## 15. Arquitectura de persistencia SQLite
+
+Analiza exhaustivamente:
+
+- SQLiteManager.swift.
+- SQLiteMigrationManager.swift.
+- SharesCertificatesSQLiteModel.swift.
+- DebitCardDetailsSQLiteModel.swift.
+
+Identifica:
+
+- Ubicación dentro del SDK.
+- Responsabilidad de cada archivo.
+- Biblioteca SQLite utilizada.
+- Protocolos relacionados.
+- Modelos base.
+- Convenciones de nombres.
+- Estructura de los modelos SQLite.
+- Registro de tablas.
+- Gestión de conexiones.
+- Operaciones de persistencia.
+- Versionado.
+- Migraciones.
+- Manejo de errores.
+- Dependencias.
+- Integración con repositories y fuentes locales.
+
+Sigue las referencias necesarias para comprender cómo un módulo moderno incorpora persistencia SQLite desde su estructura de carpetas hasta su ejecución.
+
+Determina cómo se registran los modelos y las migraciones.
+
+Extrae ejemplos reales de modelos y contratos.
+
+No crees tablas ni modelos.
+
+No determines todavía si RemittancePayment necesita una migración.
+
+## 16. Manejo de errores
+
+Investiga la arquitectura de errores del SDK.
+
+Identifica:
+
+- Archivos de errores compartidos.
+- Errores específicos de módulos.
+- Errores de dominio.
+- Errores de infraestructura.
+- Errores de red.
+- Errores de persistencia.
+- Protocolos.
+- Enums.
+- Mecanismos de transformación.
+- Convenciones de nombres.
+- Ubicación por capa.
+- Propagación hacia los consumidores.
+
+Extrae las declaraciones y firmas relevantes.
+
+Determina cómo los módulos modernos conservan la información necesaria para que sus consumidores puedan interpretar los errores.
+
+Identifica si existen errores tipados, Result, throws u otros mecanismos.
+
+No diseñes nuevos tipos de errores.
+
+## 17. Telemetría Dynatrace
+
+Investiga cómo está organizada la infraestructura de telemetría.
+
+Identifica:
+
+- Carpetas.
+- Archivos.
+- Protocolos.
+- Implementaciones.
+- Wrappers.
+- Eventos.
+- Acciones.
+- Constantes.
+- Extensiones.
+- Convenciones de nombres.
+- Mecanismos de registro de errores.
+- Dependencias.
+
+Analiza cómo los módulos de referencia consumen esta infraestructura.
+
+Determina en qué capa se inicia, finaliza y reporta una operación.
+
+Identifica cómo se relaciona la telemetría del SDK con sus consumidores.
+
+Incluye ejemplos reales de integración sin exponer información sensible.
+
+No diseñes eventos nuevos.
+
+## 18. Inyección de dependencias
+
+Investiga cómo se construyen y conectan los componentes del SDK.
+
+Identifica:
+
+- Dependency Containers.
+- Factories.
+- Registradores.
+- Composition Roots.
+- Inicializadores.
+- Singletons.
+- Protocolos compartidos.
+- Configuraciones.
+- Mecanismos de exposición pública.
+
+Documenta los archivos responsables de conectar los Use Cases con repositories, fuentes de datos y servicios.
+
+Identifica cómo los consumidores obtienen instancias de los módulos modernos.
+
+Extrae las firmas relevantes.
+
+No registres nuevas dependencias.
+
+## 19. KMP Readiness
+
+Investiga si existen convenciones explícitas relacionadas con Kotlin Multiplatform dentro del SDK.
+
+Identifica:
+
+- Integraciones KMP existentes.
+- Frameworks compartidos.
+- Contratos preparados para implementaciones externas.
+- Separación de infraestructura nativa.
+- Modelos independientes de frameworks de presentación.
+- Abstracciones de persistencia.
+- Abstracciones de red.
+- Contratos de concurrencia.
+- Mecanismos de interoperabilidad.
+
+Determina qué evidencia existe de que los módulos modernos están preparados para KMP.
+
+Diferencia entre una integración real, una convención documentada y una inferencia arquitectónica.
+
+No propongas nuevas abstracciones ni integraciones.
+
+## 20. Inventario arquitectónico de RemittancePayment
+
+Analiza completamente la carpeta original RemittancePayment.
+
+Presenta su árbol real de carpetas y archivos.
+
+Identifica todos sus:
+
+- Presenters.
+- Interactors.
+- Protocolos.
+- Services.
+- Models.
+- DTOs.
+- Mappers.
+- Repositories.
+- Data Sources.
+- Errores.
+- Componentes Realm.
+- Componentes de telemetría.
+- Dependencias internas y externas.
+
+Para cada archivo documenta:
+
+- Ruta.
+- Nombre.
+- Responsabilidad.
+- Tipos declarados.
+- Contratos relevantes.
+- Dependencias.
+- Consumidores.
+- Efectos secundarios.
+
+Identifica qué operaciones expone actualmente el módulo.
+
+Extrae las firmas de los métodos que utilizan sus consumidores.
+
+Documenta cómo se distribuyen actualmente las responsabilidades entre Presenter, Interactor y los demás componentes.
+
+Identifica qué datos se almacenan en Realm y qué operaciones utilizan esos datos.
+
+Reconstruye los flujos existentes únicamente hasta el nivel necesario para comprender las responsabilidades arquitectónicas.
+
+No diseñes equivalencias futuras.
+
+No propongas nuevos Use Cases.
+
+No propongas nuevos nombres de archivos.
+
+No modifiques el módulo original.
+
+## 21. Comparación de referencias
+
+Genera una matriz descriptiva que compare los módulos investigados según:
+
+- Distribución de carpetas.
+- Nomenclatura.
+- Capas.
+- Contratos.
+- Implementaciones.
+- Use Cases.
+- Repositories.
+- Data Sources.
+- Modelos.
+- Persistencia.
+- Estrategias de datos.
+- Streams.
+- Concurrencia.
+- Errores.
+- Telemetría.
+- Inyección de dependencias.
+- KMP Readiness.
+- Estilo de código.
+
+Identifica coincidencias, diferencias, fortalezas, debilidades e inconsistencias.
+
+No selecciones un módulo como arquitectura definitiva para la migración.
+
+## 22. Formato del resultado
+
+Devuelve directamente en el chat un informe Markdown con las siguientes secciones:
+
+1. Contexto tecnológico del SDK.
+2. Arquitectura general.
+3. Árbol de directorios del SDK.
+4. Árbol de directorios de cada módulo de referencia.
+5. Inventario de archivos y responsabilidades.
+6. Convenciones de nombres.
+7. Distribución de las capas.
+8. Dirección de dependencias.
+9. Estilo de codificación.
+10. Use Cases y contratos.
+11. Repositories y fuentes de datos.
+12. Estrategias de datos y streams.
+13. Swift Concurrency.
+14. Infraestructura SQLite.
+15. Manejo de errores.
+16. Telemetría Dynatrace.
+17. Inyección de dependencias.
+18. KMP Readiness.
+19. Estructura actual de RemittancePayment.
+20. Contratos y consumidores de RemittancePayment.
+21. Matriz comparativa.
+22. Fortalezas y debilidades observadas.
+23. Información que no pudo confirmarse.
+
+Para cada hallazgo importante incluye la ruta relativa del archivo y el nombre del tipo o método que respalda la información.
+
+Incluye números de línea cuando estén disponibles.
+
+Utiliza árboles de directorios, tablas y fragmentos pequeños de código para facilitar la comprensión.
+
+No incluyas credenciales, tokens, datos financieros sensibles ni información confidencial innecesaria.
+
+No inventes información.
+
+Si algo no existe, indícalo.
+
+Si algo no puede confirmarse, indícalo.
+
+Si algo es una inferencia, identifícalo explícitamente.
+
+## 23. Instrucción final
+
+El resultado de esta investigación será utilizado como contexto por otro arquitecto que no tiene acceso directo al repositorio.
+
+Por esa razón, el informe debe ser suficientemente preciso, profundo y autocontenido para que pueda comprender la arquitectura del SDK, sus convenciones, sus componentes y sus relaciones.
+
+No generes una propuesta para RemittancePaymentV2.
+
+No generes código nuevo.
+
+No generes un plan de implementación.
+
+No crees archivos.
+
+No realices modificaciones.
+
+Tu única responsabilidad es investigar y devolver el contexto arquitectónico existente.
