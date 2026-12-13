@@ -1,20 +1,94 @@
-Para este caso, se autoriza una excepción explícita al criterio de aislamiento de Realm.
+INFORME DE IMPLEMENTACION - REMITTANCEPAYMENTV2
+Fecha: 2026-12-13
 
-Debes mantener y reutilizar `RSA2FactorProvider` y `RiskManagementRepository` con sus implementaciones y dependencias actuales, incluyendo sus respectivos Data Sources basados en Realm.
+RESUMEN DE LO REALIZADO
 
-Estos componentes forman parte de funcionalidades compartidas y ampliamente utilizadas en la aplicación. Cualquier modificación de su arquitectura o mecanismo de persistencia deberá discutirse previamente con el equipo de desarrollo y queda fuera del alcance de esta migración.
+- Se trabajo en RemittancePaymentV2 como modulo separado, sin modificar el flujo legacy RemittancePayment.
+- V2 cuenta con casos de uso/repositorios/data sources separados para Payment, Retry, History y Claim.
+- El estado propio de V2 (pagos pendientes, retries, historial y deteccion de duplicados) usa tablas SQLite propias.
+- La consulta de productos de V2 accede directamente a ProductSQLiteModel mediante SQLiteManagerProtocol; no pasa por StorageProvider ni ProductRepository.
+- Se agregaron pruebas de la lectura del producto desde SQLite y de la propagacion de errores de consulta.
+- Se corrigieron los tipos del payload pendiente de Payment: currencyAccount y cambioDivisa son no opcionales; se retiro operatorName del payload porque el request legacy envia ese campo vacio.
+- Se agregaron validaciones de sesion al continuar Payment y Retry, comprobacion de que la moneda del producto coincide con la del pago y rechazo de respuestas de autenticacion sin transaction ID.
+- Se documentaron los criterios de aceptacion y la excepcion de Realm en BPDCoreLibrary/CHANGELOG.md.
+- No se encontraron referencias directas a Realm, RealmManager o RealmSwift dentro de los archivos de RemittancePaymentV2.
+- El unrollment central del SDK limpia las tablas SQLite; leavePaymentProcess y leaveRetryProcess eliminan el estado pendiente de sus respectivos flujos.
+- No se incluyen valores reales de usuarios ni datos financieros.
 
-Por lo tanto:
+EXCEPCION DE ARQUITECTURA APROBADA
 
-- No investigues ni implementes mecanismos alternativos de persistencia para estos componentes.
-- No modifiques `RSA2FactorProvider`, `RiskManagementRepository` ni sus Data Sources.
-- No dupliques sus implementaciones dentro de V2.
-- No elimines ni alteres los tokens del dispositivo, el contexto de Analyze ni los datos requeridos para OTP, biometría y validaciones antifraude.
-- Reutiliza los componentes existentes tal como están, aunque introduzcan una dependencia indirecta de Realm.
-- Mantén la restricción de cero Realm para los componentes propios de `RemittancePaymentV2`. Esta excepción no autoriza introducir nuevas dependencias directas de Realm dentro del módulo.
+El usuario autorizo reutilizar RSA2FactorProvider y RiskManagementRepository con sus implementaciones y Data Sources actuales, aunque estas dependan indirectamente de Realm. No se modificaron ni duplicaron esos componentes. La excepcion se limita a estas dependencias compartidas: los componentes propios de RemittancePaymentV2 no agregan dependencias directas de Realm. Una eventual migracion de los componentes compartidos debe evaluarse con el equipo de desarrollo.
 
-Actualiza los criterios de aceptación para reflejar esta excepción arquitectónica y no consideres estas dependencias compartidas como un bloqueo para completar V2.
+BLOQUEOS Y VALIDACIONES PENDIENTES
 
-Documenta brevemente esta decisión como una dependencia compartida cuya eventual migración deberá evaluarse con el equipo de desarrollo.
+1. BUILD DE XCODE NO COMPLETADO
 
-Continúa con la implementación siguiendo el resto de los lineamientos y criterios de aceptación previamente establecidos. No amplíes el alcance de la migración hacia otros módulos de la aplicación.
+Intento realizado:
+
+xcodebuild -workspace BPDCoreLibrary.xcworkspace -scheme BPDCoreLibrary -destination 'generic/platform=iOS Simulator' -configuration Debug CODE_SIGNING_ALLOWED=NO build
+
+El build se detuvo durante “Resolve Package Graph”, antes de confirmar la compilacion del codigo de V2. Swift Package Manager no pudo consultar la identidad de estos paquetes:
+
+- https://github.com/sqlcipher/SQLCipher.swift
+- https://github.com/stephencelis/CSQLite
+
+El mensaje devuelto indico que se perdio la conexion de red durante la consulta al registro de paquetes. Por ello, no se puede afirmar que el proyecto compile ni que los archivos de V2 hayan pasado una compilacion semantica. No se observaron errores de compilacion de V2: el proceso no llego a esa etapa.
+
+2. PRUEBAS XCTest NO EJECUTADAS
+
+Se intento ejecutar el archivo:
+
+BPDCoreLibraryTests/Modules/RemittancePaymentV2/RemittancePaymentV2LocalDataSourceTests.swift
+
+VS Code informo que no hay controladores de pruebas registrados, que no descubrio pruebas para el archivo y que la solicitud no fue validada. Por tanto, las pruebas existentes no se ejecutaron y no hay resultado XCTest que confirme el comportamiento.
+
+3. PARSEO NO EQUIVALE A COMPILACION
+
+Se ejecuto swiftc -frontend -parse sobre los archivos Swift de RemittancePaymentV2 y su prueba. El comando termino correctamente; esto confirma que el parser acepta la sintaxis, pero no valida tipos, linking, dependencias, ejecucion ni compatibilidad completa con el target Xcode. La herramienta Problems tampoco reporto errores, pero no reemplaza el build.
+
+4. CIFRADO Y CONCURRENCIA DE SQLITE NO CONFIRMADOS
+
+La revision de SQLiteManager encontro la creacion de la conexion mediante Connection(url.path), sin una clave o configuracion explicita de cifrado en ese punto. No se valido una proteccion adicional a nivel de archivo ni se ejecuto una revision de seguridad del almacenamiento de los payloads locales.
+
+La deteccion de duplicados consulta y elimina registros antiguos en operaciones separadas de la escritura del nuevo registro. No se verifico una transaccion atomica que evite carreras entre solicitudes concurrentes. Esto no bloquea la sintaxis, pero deja sin confirmar esas garantias de persistencia.
+
+5. DEPENDENCIA COMPARTIDA DE REALM
+
+La excepcion aprobada permite que Analyze, OTP y biometria reutilicen RSA2FactorProvider y RiskManagementRepository tal como existen. Por eso el flujo completo puede acceder indirectamente a Realm mediante esos componentes compartidos. No es una referencia directa añadida por V2 ni se considera bloqueo bajo la decision aprobada; tampoco debe describirse como aislamiento absoluto de Realm durante toda la operacion.
+
+ESTADO DEL CAMBIO
+
+- RemittancePayment legacy no fue modificado.
+- Se preservaron los cambios preexistentes del arbol de trabajo; no se intentaron revertir cambios ajenos.
+- git diff --check termino sin errores de whitespace.
+- No se pudo confirmar build ni ejecucion de pruebas por las limitaciones detalladas arriba.
+
+
+ERRORES A RESOLVER
+
+Las capturas compartidas muestran 37 issues en el workspace BPDCoreLibrary. El panel esta cortado y no expone todas las lineas ni todos los mensajes; estos son los errores que se alcanzan a leer:
+
+1. RemittancePaymentV2Repository
+
+- 2 reportes: "Invalid conversion of thrown error type 'any Error' to ...".
+- La captura corta el mensaje despues de "to", por lo que no se ve el tipo de error de destino ni las ubicaciones.
+
+2. RemittanceRetryV2Repository
+
+- 2 reportes: "Invalid conversion of thrown error type 'any Error' to ...".
+- La captura corta el mensaje despues de "to", por lo que no se ve el tipo de error de destino ni las ubicaciones.
+
+3. RemittancePaymentV2LocalDataSource
+
+- "Cannot specialize non-generic type 'Result'" (aparece repetidamente).
+- "Extra arguments at positions #1, #2, #3, #4 in call".
+- "Missing argument for parameter 'row' in call".
+- "Extra arguments at positions #1, #2, #3, #4, #5 in call".
+- "Cannot infer contextual base in reference to member 'utf8'" (aparece mas de una vez).
+- La captura muestra mas entradas para este archivo, pero no permite leerlas todas.
+
+Estado de comprobacion posterior: la consulta actual de Problems para RemittancePaymentV2LocalDataSource.swift, RemittancePaymentV2Repository.swift y RemittanceRetryV2Repository.swift devolvio "No errors found". Esto no reconcilia ni valida los 37 issues de la captura: se deben refrescar/reproducir en el editor y obtener diagnosticos con ubicaciones antes de considerar resueltos los errores. El build de Xcode sigue sin poder confirmar compilacion porque SwiftPM no resolvio las dependencias de red descritas anteriormente.
+
+
+mas estos errores que debemos resolver:
+
