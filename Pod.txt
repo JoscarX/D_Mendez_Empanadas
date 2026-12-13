@@ -1,5 +1,1293 @@
-Medí la cobertura ejecutando las dos pruebas con cobertura habilitada:
+# RemittancePaymentV2 — Implementación integral de pruebas unitarias y cobertura
 
-getProduct en el Data Source: 16,40 % (31 de 189 líneas ejecutables).
-RemittancePaymentV2 completo: 2,14 % (31 de 1.449 líneas en 16 archivos).
-Las pruebas de RemittancePaymentV2LocalDataSourceTests.swift cubren la búsqueda exitosa de un producto en SQLite y el manejo de un error. No cubren todavía los repositorios, Use Cases ni los demás flujos de V2.
+La implementación de RemittancePaymentV2 ya se encuentra compilando correctamente y las pruebas iniciales fueron ejecutadas satisfactoriamente.
+
+La siguiente fase consiste exclusivamente en diseñar, implementar, organizar y ejecutar una suite completa de pruebas para RemittancePaymentV2.
+
+No debes reconstruir el módulo ni realizar una nueva migración arquitectónica.
+
+La prioridad actual es garantizar la calidad, confiabilidad, mantenibilidad y cobertura de las implementaciones existentes.
+
+## 1. Estado inicial
+
+La cobertura obtenida actualmente es:
+
+- Data Source relacionado con getProduct: 16,40 %.
+- Líneas cubiertas del Data Source: 31 de 189.
+- Cobertura completa de RemittancePaymentV2: 2,14 %.
+- Líneas cubiertas del módulo: 31 de 1.449.
+- Total de archivos evaluados: 16.
+
+Actualmente existen dos pruebas dentro de RemittancePaymentV2LocalDataSourceTests.swift:
+
+- Búsqueda exitosa de un producto en SQLite.
+- Manejo y propagación de un error durante la consulta.
+
+Todavía no existe una cobertura suficiente de los Use Cases, Repositories, Data Sources, modelos y flujos financieros.
+
+Utiliza estos resultados como línea base y vuelve a medir la cobertura antes de comenzar si el código ha cambiado.
+
+## 2. Objetivo principal
+
+Construir una suite de pruebas que permita verificar:
+
+- Comportamiento funcional.
+- Reglas de negocio.
+- Contratos públicos.
+- Validaciones.
+- Persistencia SQLite.
+- Manejo de errores.
+- Estrategias de acceso a datos.
+- Swift Concurrency.
+- Continuaciones financieras.
+- Autenticación.
+- Aislamiento de estados.
+- Serialización.
+- Deserialización.
+- Compatibilidad con la infraestructura compartida.
+- Ausencia de regresiones.
+
+No generes pruebas únicamente para incrementar el porcentaje de cobertura.
+
+Cada prueba debe validar un comportamiento concreto y aportar valor real.
+
+## 3. Restricciones obligatorias
+
+- No modificar RemittancePayment legacy.
+- No modificar Features/Remittance.
+- No modificar Views ni ViewModels.
+- No realizar todavía la integración con la aplicación consumidora.
+- No modificar modelos compartidos.
+- No modificar la infraestructura compartida de autenticación.
+- No modificar SQLiteManager globalmente.
+- No modificar SQLiteMigrationManager.
+- No modificar dependencias.
+- No agregar frameworks externos de pruebas.
+- No introducir nuevas arquitecturas.
+- No realizar refactorizaciones globales.
+- No modificar reglas de negocio para facilitar las pruebas.
+- No modificar contratos públicos únicamente para incrementar cobertura.
+- No eliminar validaciones existentes.
+- No modificar pruebas existentes para ocultar regresiones.
+- No ejecutar operaciones financieras reales.
+- No utilizar credenciales productivas.
+- No utilizar servicios bancarios reales.
+- No realizar commits ni push.
+- No revertir cambios preexistentes.
+
+La integración y validación con la aplicación real se realizará en una fase posterior.
+
+## 4. Investigación de las convenciones de pruebas
+
+Antes de crear archivos, inspecciona BPDCoreLibraryTests.
+
+Identifica:
+
+- Organización de carpetas.
+- Convenciones de nombres.
+- Framework de pruebas utilizado.
+- XCTestCase o Swift Testing, según corresponda.
+- Uso de @testable import.
+- Convenciones de setUp y tearDown.
+- Inicialización de dependencias.
+- Implementaciones de mocks.
+- Implementaciones de stubs.
+- Implementaciones de spies.
+- Fixtures.
+- Pruebas asíncronas.
+- Pruebas SQLite.
+- Pruebas de networking.
+- Pruebas de errores.
+- Convenciones de assertions.
+- Convenciones de nombres de métodos.
+- Manejo de expectativas.
+- Configuración de cobertura.
+
+Busca especialmente pruebas relacionadas con:
+
+- CreditCardWithrawalUseCase.
+- LoanPaymentV2.
+- TerritorialDivisionUseCase.
+- SQLiteManager.
+- ProductRepository.
+- RSA2FactorProvider.
+- TransactionsPaymentRepository.
+- Otros módulos modernos del SDK.
+
+Utiliza las convenciones reales del equipo.
+
+No introduzcas un estilo de pruebas completamente diferente.
+
+## 5. Centralización de las pruebas
+
+Todas las pruebas propias de RemittancePaymentV2 deben estar centralizadas dentro del target BPDCoreLibraryTests.
+
+Si ya existe una carpeta dedicada al módulo, reutilízala.
+
+Si no existe, créala siguiendo la estructura real del proyecto.
+
+La estructura propuesta es:
+
+```text
+BPDCoreLibraryTests/
+└── Modules/
+    └── RemittancePaymentV2/
+        ├── Domain/
+        │   └── UseCase/
+        │       ├── RemittancePaymentUseCaseV2Tests.swift
+        │       ├── RemittanceHistoricalUseCaseV2Tests.swift
+        │       ├── RemittanceRetryUseCaseV2Tests.swift
+        │       └── RemittanceClaimUseCaseV2Tests.swift
+        ├── Data/
+        │   ├── Repository/
+        │   │   ├── RemittancePaymentRepositoryV2Tests.swift
+        │   │   ├── RemittanceHistoricalRepositoryTests.swift
+        │   │   ├── RemittanceRetryRepositoryV2Tests.swift
+        │   │   └── RemittanceClaimRepositoryV2Tests.swift
+        │   ├── DataSource/
+        │   │   ├── Local/
+        │   │   └── Remote/
+        │   └── Model/
+        │       ├── Local/
+        │       └── Remote/
+        ├── Mocks/
+        └── Fixtures/
+```
+
+Esta estructura es una referencia organizativa.
+
+Adapta los nombres a los archivos y tipos reales de la implementación.
+
+Si el módulo contiene un único Local Data Source para varias operaciones, no crees pruebas para Data Sources inexistentes.
+
+Si existen varios Data Sources independientes, organiza sus pruebas individualmente.
+
+No crees carpetas vacías.
+
+No crees archivos vacíos.
+
+No crees clases de pruebas sin escenarios reales.
+
+No dupliques la estructura si ya existe una organización equivalente.
+
+## 6. Reorganización de las pruebas existentes
+
+Localiza RemittancePaymentV2LocalDataSourceTests.swift.
+
+Traslada este archivo a la carpeta correspondiente dentro de la estructura centralizada, si actualmente se encuentra fuera de ella.
+
+Conserva las dos pruebas existentes y su comportamiento.
+
+Verifica:
+
+- Referencias del proyecto.
+- Target membership.
+- Imports.
+- Descubrimiento de pruebas.
+- Compatibilidad con el scheme.
+- Ejecución.
+- Cobertura.
+
+No dejes copias duplicadas del archivo.
+
+No pierdas pruebas existentes durante la reorganización.
+
+## 7. Estrategia de mocks
+
+Crea únicamente los mocks estrictamente necesarios.
+
+Antes de crear un mock, verifica si el SDK ya contiene uno compatible.
+
+Prioriza la reutilización de:
+
+- Mocks de networking.
+- Mocks de SQLiteManagerProtocol.
+- Mocks de ProductRepository.
+- Mocks de sesión.
+- Mocks de autenticación.
+- Mocks de RSA2FactorProvider.
+- Mocks de RiskManagementRepository.
+- Mocks de dependencias transaccionales.
+- Mocks de telemetría.
+- Fixtures existentes.
+
+No crees una nueva implementación de un mock si ya existe una que cumple la misma responsabilidad.
+
+Los mocks propios de RemittancePaymentV2 deberán permanecer dentro de su carpeta Mocks.
+
+Los mocks compartidos existentes deben reutilizarse sin modificaciones innecesarias.
+
+## 8. Criterios para crear mocks
+
+Un mock nuevo solamente está justificado cuando:
+
+- No existe uno compatible.
+- Es necesario aislar una dependencia.
+- Permite controlar una respuesta externa.
+- Permite simular un error.
+- Permite verificar una interacción relevante.
+- Evita ejecutar operaciones reales.
+- Permite reproducir un escenario determinista.
+- Permite validar una continuación financiera.
+
+No crees mocks de modelos simples.
+
+No crees mocks de enumeraciones.
+
+No crees mocks de structs que puedan instanciarse directamente.
+
+No crees mocks de funciones puras.
+
+No crees mocks de objetos únicamente porque existe un protocolo.
+
+No crees mocks del componente que realmente se está probando.
+
+No introduzcas frameworks de mocking.
+
+No crees una infraestructura genérica de mocks.
+
+No crees un MockFactory global.
+
+No crees un DependencyContainer paralelo para pruebas.
+
+Aplica KISS, DRY y YAGNI.
+
+## 9. Organización de los mocks
+
+Si se requieren mocks nuevos, utiliza nombres descriptivos y consistentes con el proyecto.
+
+Ejemplos orientativos:
+
+- RemittancePaymentRepositoryV2Mock.
+- RemittanceHistoricalRepositoryMock.
+- RemittanceRetryRepositoryV2Mock.
+- RemittanceClaimRepositoryV2Mock.
+- RemittancePaymentLocalDataSourceV2Mock.
+- RemittancePaymentRemoteDataSourceV2Mock.
+
+No crees automáticamente todos estos mocks.
+
+Determina cuáles son necesarios después de inspeccionar los contratos reales.
+
+Cada mock debe permitir configurar únicamente los comportamientos requeridos por las pruebas.
+
+Cuando corresponda, permite verificar:
+
+- Número de llamadas.
+- Parámetros recibidos.
+- Orden de llamadas relevante.
+- Resultado configurado.
+- Error configurado.
+- Ausencia de llamadas.
+
+No introduzcas complejidad innecesaria para registrar interacciones.
+
+No reproduzcas la lógica de negocio real dentro de los mocks.
+
+## 10. Fixtures y datos de prueba
+
+Utiliza Fixtures únicamente cuando existan datos de prueba reutilizados por múltiples escenarios.
+
+Centraliza los datos repetidos cuando aporten valor.
+
+Pueden incluir:
+
+- Inputs válidos.
+- Inputs inválidos.
+- Productos.
+- Cuentas ficticias.
+- Respuestas remotas.
+- Históricos.
+- Estados pendientes.
+- Respuestas de autenticación.
+- Payloads JSON.
+- Errores simulados.
+
+No utilices información real de clientes.
+
+No utilices números reales de cuentas.
+
+No utilices credenciales reales.
+
+No utilices OTP reales.
+
+No utilices información biométrica real.
+
+No crees un archivo de Fixtures por cada modelo si los datos pueden construirse directamente en la prueba.
+
+No introduzcas builders o factories complejas sin necesidad.
+
+Los datos de prueba deben ser deterministas, legibles y fáciles de modificar.
+
+## 11. Pruebas de Use Cases
+
+Implementa pruebas para los cuatro Use Cases públicos.
+
+Utiliza sus inicializadores internos y mecanismos existentes de inyección de dependencias.
+
+Prueba el Use Case real utilizando Repositories simulados cuando sea necesario.
+
+No pruebes exclusivamente el mock.
+
+Verifica que cada Use Case:
+
+- Delega correctamente las operaciones.
+- Transmite los parámetros correctos.
+- Devuelve el resultado correspondiente.
+- Propaga los errores.
+- Conserva los resultados financieros.
+- Respeta las estrategias de acceso a datos.
+- Conserva las continuaciones.
+- No ejecuta operaciones adicionales innecesarias.
+
+Evita pruebas triviales que únicamente verifican que un objeto puede inicializarse.
+
+## 12. Pruebas de RemittancePaymentUseCaseV2
+
+Identifica todas las operaciones públicas reales.
+
+Cubre, cuando corresponda:
+
+- preparePayment.
+- remittancePrepare.
+- getRemittance.
+- getCategoryList.
+- getCategoryListDetail.
+- payment.
+- proceedWithPayment.
+- Continuación mediante OTP.
+- Continuación mediante biometría.
+- Finalización del proceso.
+- leavePaymentProcess.
+
+Para cada operación relevante verifica:
+
+- Resultado exitoso.
+- Resultado fallido.
+- Propagación de parámetros.
+- Propagación de errores.
+- Invocación correcta del Repository.
+- Número de llamadas cuando sea relevante.
+- Conservación de estados y resultados.
+
+No agregues pruebas para métodos inexistentes.
+
+Utiliza las firmas reales de la implementación.
+
+## 13. Pruebas de RemittancePaymentRepositoryV2
+
+Este Repository tiene prioridad alta debido a su responsabilidad financiera.
+
+Cubre los escenarios aplicables de:
+
+### Preparación
+
+- Preparación exitosa.
+- Sesión inválida.
+- Campos requeridos inválidos.
+- Respuesta remota exitosa.
+- Respuesta remota fallida.
+- Error de networking.
+- Mapeo de respuestas.
+
+### Consultas
+
+- Consulta exitosa de remesas.
+- Respuesta vacía.
+- Consulta de categorías.
+- Categorías vacías.
+- Consulta de detalles.
+- Errores funcionales.
+- Errores de red.
+
+### Validaciones financieras
+
+- Producto encontrado.
+- Producto no encontrado.
+- Error durante la consulta del producto.
+- Cuenta inválida.
+- Moneda inválida según las reglas existentes.
+- Tipo de producto inválido.
+- Monto inválido.
+- Sesión inválida.
+- Parámetros requeridos ausentes.
+
+### Detección de duplicados
+
+- Operación no duplicada.
+- Operación duplicada.
+- Resultado de confirmación.
+- Continuación después de confirmar.
+- Ausencia de estado pendiente.
+- Error durante la recuperación del estado pendiente.
+- Prevención de ejecución remota cuando falta una confirmación requerida.
+
+### Analyze y autenticación
+
+- Analyze exitoso.
+- Analyze fallido.
+- Desafío OTP.
+- Desafío biométrico cuando corresponda.
+- Respuesta de autenticación inválida.
+- Transaction ID ausente.
+- Sesión expirada durante una continuación.
+- Error de autenticación.
+- Continuación exitosa.
+- Continuación sin estado previo.
+
+### Ejecución financiera
+
+- Ejecución exitosa.
+- Error funcional del backend.
+- Error de networking.
+- Timeout simulado.
+- Payload correcto.
+- Identificadores correctos.
+- Conservación de monto y moneda.
+- Ausencia de llamadas remotas cuando falla una validación.
+- Ausencia de reintentos automáticos no autorizados.
+
+### Limpieza
+
+- Limpieza después de éxito según el contrato.
+- Limpieza después de error según el contrato.
+- Abandono del proceso.
+- Estado pendiente inexistente.
+- Error durante la limpieza.
+- Conservación de estados necesarios para resolver resultados inciertos.
+
+Utiliza mocks para todas las operaciones financieras externas.
+
+No ejecutes transacciones reales.
+
+No inventes escenarios que contradigan el comportamiento aprobado.
+
+Si una rama financiera necesaria no puede probarse con las dependencias existentes, identifica la limitación.
+
+## 14. Pruebas de RemittanceHistoricalUseCaseV2
+
+Verifica:
+
+- Estrategia predeterminada.
+- Propagación de filtros.
+- Propagación del modelo de entrada.
+- Emisiones del AsyncStream.
+- Orden de emisiones.
+- Finalización del stream.
+- Propagación de resultados.
+- Propagación de errores.
+- Cancelación cuando corresponda.
+
+Utiliza resultados controlados mediante el Repository simulado.
+
+## 15. Pruebas de RemittanceHistoricalRepository
+
+Prueba el Repository real utilizando Local y Remote Data Sources controlados.
+
+### remoteOnly
+
+- Consulta remota exitosa.
+- Respuesta remota vacía.
+- Error remoto.
+- Actualización de caché cuando corresponda.
+- Ausencia de fallback local.
+- Ausencia de consultas locales innecesarias.
+
+### localOnly
+
+- Registros locales disponibles.
+- Registros locales vacíos.
+- Error de lectura.
+- Ausencia de llamadas remotas.
+
+### remoteFirst
+
+- Respuesta remota exitosa.
+- Actualización de caché.
+- Respuesta vacía.
+- Fallback local bajo las condiciones aprobadas.
+- Error remoto que no permite fallback.
+- Error durante fallback.
+- Caché local vacía.
+
+### localFirst
+
+- Caché local disponible.
+- Caché local vacía.
+- Respuesta remota exitosa.
+- Error remoto después de una emisión local.
+- Error local seguido de respuesta remota, cuando corresponda.
+- Actualización de caché.
+- Orden de emisiones.
+- Finalización.
+
+### Comportamientos adicionales
+
+- Filtros.
+- Rangos de fechas.
+- Ordenamiento.
+- Mapeos.
+- Registros duplicados.
+- Respuestas parciales.
+- Errores de persistencia.
+- Cancelación del stream.
+- Aislamiento de información entre usuarios.
+
+No utilices sleeps arbitrarios para sincronizar las pruebas.
+
+Utiliza mecanismos deterministas de Swift Concurrency o XCTest.
+
+No permitas que una prueba de AsyncStream quede esperando indefinidamente.
+
+## 16. Pruebas de RemittanceRetryUseCaseV2
+
+Cubre las operaciones públicas reales relacionadas con:
+
+- Inicio del retry.
+- Continuación mediante OTP.
+- Continuación mediante biometría.
+- Resultados exitosos.
+- Resultados fallidos.
+- Propagación de parámetros.
+- Propagación de errores.
+- Abandono del proceso cuando exista.
+
+Verifica que las llamadas se deleguen correctamente y no se ejecuten operaciones adicionales.
+
+## 17. Pruebas de RemittanceRetryRepositoryV2
+
+Cubre:
+
+- Input válido.
+- Input inválido.
+- Sesión válida.
+- Sesión inválida.
+- Analyze exitoso.
+- Analyze fallido.
+- Desafío OTP.
+- Desafío biométrico.
+- Persistencia del estado pendiente.
+- Error de persistencia.
+- Recuperación del estado pendiente.
+- Estado pendiente inexistente.
+- OTP exitoso.
+- OTP rechazado.
+- Error durante validación OTP.
+- Biometría exitosa.
+- Biometría rechazada.
+- Error durante validación biométrica.
+- Transaction ID válido.
+- Transaction ID ausente.
+- Ejecución remota exitosa.
+- Error funcional del backend.
+- Error de networking.
+- Timeout simulado.
+- Limpieza del estado.
+- Abandono del proceso.
+- Aislamiento de estados.
+- Ausencia de ejecución remota ante validaciones fallidas.
+
+Utiliza los contratos reales.
+
+No simules el comportamiento interno de RSA2FactorProvider si basta con controlar su resultado.
+
+No modifiques la infraestructura compartida de autenticación.
+
+## 18. Pruebas de RemittanceClaimUseCaseV2
+
+Cubre:
+
+- Reclamación exitosa.
+- Reclamación fallida.
+- Propagación correcta del input.
+- Propagación correcta del output.
+- Propagación de errores.
+- Delegación al Repository.
+
+## 19. Pruebas de RemittanceClaimRepositoryV2
+
+Cubre:
+
+- Request válido.
+- Validaciones existentes.
+- Mapeo del input.
+- Invocación del Remote Data Source.
+- Respuesta exitosa.
+- Respuesta inválida.
+- Error funcional.
+- Error de networking.
+- Propagación de errores.
+- Mapeo del response.
+
+No agregues escenarios de caché o autenticación si no pertenecen al flujo real de Claim.
+
+## 20. Pruebas de Local Data Sources
+
+Inspecciona todos los Local Data Sources reales del módulo.
+
+Cubre las operaciones existentes relacionadas con:
+
+- Consulta de productos.
+- Inserción.
+- Lectura.
+- Actualización.
+- Upsert.
+- Eliminación.
+- Recuperación de estados pendientes.
+- Limpieza.
+- Consulta del histórico.
+- Filtros.
+- Serialización.
+- Deserialización.
+- Errores SQLite.
+
+Para getProduct conserva las dos pruebas existentes y agrega los escenarios relevantes faltantes.
+
+Verifica, según la implementación:
+
+- Producto encontrado.
+- Producto no encontrado.
+- Error de consulta.
+- Identificación por número de cuenta.
+- Identificación por moneda.
+- Mapeo correcto.
+- Datos opcionales.
+- Resultados vacíos.
+
+No repitas exactamente la misma prueba utilizando diferentes nombres.
+
+## 21. Pruebas reales de persistencia SQLite
+
+Además de las pruebas unitarias con mocks, implementa pruebas de integración local para validar las operaciones SQLite propias de RemittancePaymentV2.
+
+Utiliza una base de datos aislada de pruebas mediante los mecanismos existentes.
+
+Prioriza SQLite en memoria o una base temporal cuando la infraestructura actual lo permita.
+
+No utilices la base de datos real del SDK.
+
+No utilices información persistida de la aplicación.
+
+No elimines registros reales.
+
+No modifiques SQLiteManager globalmente para facilitar las pruebas.
+
+Verifica:
+
+- Creación de tablas.
+- Claves primarias.
+- Inserción de registros.
+- Lectura de registros.
+- Actualización.
+- Upsert.
+- Eliminación.
+- Valores opcionales.
+- Serialización de payloads.
+- Deserialización de payloads.
+- Aislamiento entre usuarios.
+- Aislamiento entre operaciones.
+- Filtros históricos.
+- Registros duplicados.
+- Limpieza selectiva.
+- Comportamiento ante registros inexistentes.
+- Errores de persistencia reproducibles.
+
+Cada prueba debe disponer de un estado inicial controlado.
+
+Las pruebas no deben depender del orden de ejecución.
+
+Realiza la limpieza de recursos temporales después de cada prueba.
+
+Si SQLiteManager no permite utilizar una base aislada sin modificar infraestructura compartida, documenta esa limitación y no ejecutes pruebas destructivas sobre la base real.
+
+## 22. Pruebas de Remote Data Sources
+
+Inspecciona los Remote Data Sources existentes.
+
+Utiliza los mocks de networking disponibles en el SDK.
+
+Verifica:
+
+- Endpoint correcto.
+- Método HTTP correcto.
+- Versión del servicio.
+- Parámetros.
+- Request body.
+- Headers relevantes cuando formen parte del contrato.
+- Serialización.
+- Deserialización.
+- Respuesta exitosa.
+- Respuesta vacía.
+- Error HTTP.
+- Error de networking.
+- Error de decodificación.
+- Timeout simulado.
+- Propagación de errores.
+- Mapeo del response.
+
+No realices solicitudes contra servicios bancarios reales.
+
+No modifiques la infraestructura de networking.
+
+No crees servidores de pruebas externos si los mecanismos existentes permiten controlar las respuestas.
+
+## 23. Pruebas de modelos
+
+No generes pruebas para cada getter, setter o inicializador trivial.
+
+Prioriza los modelos que contienen comportamiento relevante.
+
+Cubre:
+
+- CodingKeys.
+- Serialización de requests.
+- Deserialización de responses.
+- Campos requeridos.
+- Campos opcionales.
+- Valores por defecto relevantes.
+- Mapeos entre modelos.
+- Conversión hacia modelos SQLite.
+- Conversión desde modelos SQLite.
+- Formatos de fechas.
+- Precisión monetaria.
+- Payloads pendientes.
+- Respuestas incompletas.
+- JSON inválido.
+
+Utiliza datos representativos de los contratos reales del backend.
+
+No inventes propiedades ni estructuras JSON.
+
+No utilices modelos propios de RemittancePayment legacy como dependencias permanentes de las pruebas de V2.
+
+## 24. Pruebas de concurrencia y cancelación
+
+Identifica las operaciones asíncronas que gestionan estados mutables o persistencia.
+
+Cubre los escenarios aplicables de:
+
+- Cancelación de consultas.
+- Cancelación de AsyncStream.
+- Finalización de AsyncStream.
+- Lecturas concurrentes.
+- Escrituras concurrentes.
+- Continuaciones concurrentes.
+- Aislamiento entre operaciones.
+- Sobrescritura de estados.
+- Limpieza concurrente.
+- Prevención de llamadas financieras adicionales cuando el estado lo exige.
+
+No utilices pruebas dependientes de tiempos arbitrarios.
+
+No introduzcas race conditions artificiales mediante sleeps.
+
+Utiliza mecanismos controlados para coordinar las operaciones asíncronas.
+
+No declares que una prueba de concurrencia garantiza la ausencia absoluta de condiciones de carrera.
+
+Si identificas un defecto real, repórtalo con evidencia.
+
+No realices refactorizaciones arquitectónicas para ocultarlo.
+
+## 25. Pruebas de seguridad financiera
+
+Los siguientes escenarios deben tener prioridad sobre el porcentaje general de cobertura:
+
+- Una validación fallida impide ejecutar un pago.
+- Una sesión inválida impide continuar una operación.
+- Una operación que requiere confirmación no se ejecuta antes de recibirla.
+- Una autenticación fallida impide continuar.
+- Una respuesta sin Transaction ID no ejecuta una operación que lo requiere.
+- Una operación sin estado pendiente no continúa incorrectamente.
+- Un timeout no provoca un reenvío automático no autorizado.
+- Un error de persistencia relevante no se convierte en éxito.
+- Un error de autenticación no se convierte en éxito.
+- Los montos y monedas se conservan.
+- Los identificadores financieros se conservan.
+- Los payloads enviados al backend son correctos.
+- Los estados pendientes no se mezclan incorrectamente entre operaciones.
+- La limpieza no elimina información ajena.
+- Los datos locales no se exponen entre usuarios.
+
+Prueba únicamente las garantías que corresponden al SDK.
+
+No simules garantías de idempotencia del backend que no estén confirmadas.
+
+## 26. Calidad de las pruebas
+
+Cada prueba debe:
+
+- Tener un propósito claro.
+- Ser independiente.
+- Ser determinista.
+- Ser repetible.
+- Tener un nombre descriptivo.
+- Utilizar datos controlados.
+- Validar resultados concretos.
+- Fallar cuando el comportamiento esperado no se cumple.
+- Limpiar sus recursos.
+- Mantener el estilo del proyecto.
+
+Utiliza Arrange, Act y Assert como estructura lógica cuando sea consistente con las pruebas existentes.
+
+No agregues comentarios Arrange, Act y Assert de manera obligatoria si el equipo no utiliza esa convención.
+
+Evita:
+
+- Assertions triviales.
+- Pruebas sin assertions.
+- Pruebas que siempre pasan.
+- Pruebas que validan únicamente el mock.
+- Pruebas que dependen de otras pruebas.
+- Pruebas que dependen del orden de ejecución.
+- Sleeps arbitrarios.
+- Timeouts innecesariamente extensos.
+- Duplicaciones.
+- Force unwraps injustificados.
+- Captura de errores sin assertions.
+- Comparaciones que no validan el comportamiento real.
+- Pruebas creadas exclusivamente para ejecutar líneas de código.
+
+## 27. Encabezados de archivos
+
+Todos los archivos Swift nuevos de pruebas, mocks y fixtures deben contener el encabezado estándar de Xcode.
+
+El autor confirmado es Joscar Mota.
+
+Ejemplo:
+
+```swift
+//
+//  RemittancePaymentUseCaseV2Tests.swift
+//  BPDCoreLibraryTests
+//
+//  Created by Joscar Mota on 13/12/26.
+//
+```
+
+Utiliza el nombre real del archivo, el nombre del target correspondiente y la fecha real de creación.
+
+Respeta el formato existente del repositorio.
+
+No modifiques encabezados de archivos compartidos o legacy.
+
+## 28. Idioma y estilo
+
+Todo el código de pruebas debe estar escrito en inglés.
+
+Esto incluye:
+
+- Nombres de clases.
+- Nombres de métodos.
+- Nombres de propiedades.
+- Nombres de variables.
+- Nombres de mocks.
+- Nombres de fixtures.
+- Mensajes de assertions.
+- Comentarios.
+- Documentación.
+- Secciones MARK.
+
+El informe final debe entregarse en español.
+
+Respeta las convenciones del equipo relacionadas con:
+
+- Indentación.
+- Espacios.
+- Saltos de línea.
+- Orden de imports.
+- Organización de métodos.
+- Modificadores de acceso.
+- Nomenclatura.
+- setUp.
+- tearDown.
+- Extensiones.
+- Assertions.
+
+No agregues comentarios innecesarios.
+
+No agregues referencias a herramientas de generación de código.
+
+## 29. Objetivos de cobertura
+
+Utiliza la cobertura inicial del 2,14 % como línea base.
+
+Los siguientes objetivos son metas técnicas para orientar la implementación, no garantías ni resultados que deban manipularse.
+
+| Componente | Cobertura objetivo |
+|---|---:|
+| Use Cases | 95-100 % |
+| Payment Repository | 90 % o superior |
+| Historical Repository | 90 % o superior |
+| Retry Repository | 90 % o superior |
+| Claim Repository | 90 % o superior |
+| Local Data Sources | 85 % o superior |
+| Remote Data Sources | 85 % o superior |
+| Modelos con lógica | 90 % o superior |
+| RemittancePaymentV2 completo | 85 % o superior |
+
+Prioriza alcanzar una cobertura general entre 85 % y 90 % mediante pruebas significativas.
+
+La cobertura de escenarios financieros críticos es obligatoria aunque se alcance el porcentaje objetivo antes de probarlos.
+
+Si existe código defensivo, infraestructura no inyectable o ramas que no pueden reproducirse de forma segura, documenta la limitación.
+
+No elimines código válido para incrementar la cobertura.
+
+No excluyas archivos de la medición para incrementar el porcentaje.
+
+No modifiques la configuración de cobertura para ocultar archivos.
+
+No alteres los resultados.
+
+No generes pruebas artificiales para alcanzar el objetivo.
+
+No consideres que la cobertura de líneas equivale a cobertura completa de ramas o escenarios funcionales.
+
+## 30. Cambios mínimos en código productivo
+
+La prioridad es utilizar los mecanismos de inyección de dependencias existentes.
+
+Si una implementación no puede probarse adecuadamente, analiza primero:
+
+- Inicializadores internos existentes.
+- Protocolos existentes.
+- Dependencias inyectables.
+- @testable import.
+- Mocks existentes.
+- Mecanismos de configuración existentes.
+
+Si es estrictamente necesario realizar un cambio mínimo dentro de RemittancePaymentV2 para permitir pruebas, dicho cambio debe:
+
+- Mantener el comportamiento funcional.
+- Mantener el contrato público.
+- Mantener la arquitectura.
+- Mantener la seguridad financiera.
+- Ser consistente con los módulos modernos.
+- Estar técnicamente justificado.
+- Estar cubierto por pruebas.
+
+No hagas públicos métodos privados únicamente para probarlos.
+
+No crees métodos públicos exclusivos para pruebas.
+
+No agregues flags de testing al código productivo.
+
+No introduzcas condiciones especiales que alteren el comportamiento durante las pruebas.
+
+Si una modificación requiere cambiar infraestructura compartida o reglas financieras, detente y reporta la necesidad de aprobación.
+
+## 31. Orden de implementación
+
+Trabaja progresivamente siguiendo este orden:
+
+1. Inspeccionar las convenciones de pruebas existentes.
+2. Ejecutar las pruebas actuales y registrar la cobertura inicial.
+3. Centralizar la estructura de pruebas.
+4. Reorganizar las pruebas existentes.
+5. Identificar los mocks existentes reutilizables.
+6. Crear únicamente los mocks propios necesarios.
+7. Implementar las pruebas de Use Cases.
+8. Implementar las pruebas de modelos con lógica relevante.
+9. Implementar las pruebas de Local Data Sources.
+10. Implementar las pruebas de Remote Data Sources.
+11. Implementar las pruebas de persistencia SQLite.
+12. Implementar las pruebas de Claim Repository.
+13. Implementar las pruebas de Historical Repository.
+14. Implementar las pruebas de Payment Repository.
+15. Implementar las pruebas de Retry Repository.
+16. Implementar los escenarios de concurrencia aplicables.
+17. Verificar los escenarios financieros críticos.
+18. Ejecutar todas las pruebas.
+19. Medir la cobertura.
+20. Identificar ramas relevantes no cubiertas.
+21. Agregar pruebas significativas faltantes.
+22. Ejecutar nuevamente la suite completa.
+23. Revisar el diff final.
+24. Generar el informe de resultados.
+
+No te detengas después de crear la estructura inicial.
+
+Continúa con la implementación de las pruebas mientras puedas hacerlo dentro del alcance autorizado.
+
+## 32. Ejecución de pruebas
+
+Utiliza el workspace, scheme, simulador y test target que permitieron ejecutar satisfactoriamente las pruebas iniciales.
+
+Identifica la configuración real del proyecto.
+
+Ejecuta las pruebas mediante Xcode o xcodebuild test.
+
+Habilita la cobertura de código.
+
+Verifica que todos los archivos nuevos estén incluidos en el target de pruebas.
+
+Ejecuta primero las pruebas propias de RemittancePaymentV2.
+
+Posteriormente ejecuta las pruebas existentes relevantes y, cuando sea viable, la suite completa del SDK para detectar regresiones.
+
+No modifiques dependencias ni configuraciones globales para conseguir que las pruebas pasen.
+
+Registra:
+
+- Comandos ejecutados.
+- Simulador utilizado.
+- Scheme.
+- Configuración.
+- Total de pruebas descubiertas.
+- Total de pruebas ejecutadas.
+- Total de pruebas exitosas.
+- Total de pruebas fallidas.
+- Total de pruebas omitidas.
+- Duración.
+- Cobertura obtenida.
+
+## 33. Medición de cobertura
+
+Utiliza los mecanismos reales de cobertura de Xcode.
+
+Cuando corresponda, utiliza xcrun xccov para analizar el resultado de las pruebas.
+
+Identifica el resultado .xcresult generado.
+
+Obtén la cobertura real por:
+
+- Target.
+- Archivo.
+- Clase o estructura cuando esté disponible.
+- Función cuando esté disponible.
+- Líneas ejecutables.
+- Líneas cubiertas.
+
+Calcula la cobertura de RemittancePaymentV2 utilizando exclusivamente los archivos productivos pertenecientes al módulo.
+
+No incluyas los archivos de pruebas, mocks o fixtures dentro de la cobertura productiva del módulo.
+
+No calcules la cobertura general mediante un promedio simple de porcentajes individuales.
+
+Utiliza:
+
+Cobertura = Total de líneas cubiertas / Total de líneas ejecutables × 100
+
+Compara el resultado final con la línea base del 2,14 %.
+
+Si el total de líneas ejecutables cambia, informa el motivo.
+
+## 34. Revisión de pruebas fallidas
+
+Si una prueba falla, determina si la causa corresponde a:
+
+- Error de implementación de la prueba.
+- Mock incorrectamente configurado.
+- Fixture incorrecto.
+- Expectativa incorrecta.
+- Defecto funcional del código productivo.
+- Problema de concurrencia.
+- Problema de persistencia.
+- Limitación del entorno.
+
+No modifiques una assertion únicamente para conseguir que la prueba pase.
+
+No elimines una prueba válida porque identifica un defecto.
+
+No modifiques reglas de negocio para satisfacer una expectativa incorrecta.
+
+Si existe un defecto real y su corrección requiere modificar comportamiento financiero, reporta el hallazgo y solicita aprobación antes de modificarlo.
+
+Conserva evidencia del defecto encontrado.
+
+## 35. Criterios de aceptación
+
+La implementación de pruebas se considerará satisfactoria cuando:
+
+- Todas las pruebas propias estén centralizadas.
+- La estructura de carpetas sea consistente con el SDK.
+- Las pruebas existentes se conserven.
+- No existan archivos duplicados.
+- No existan carpetas vacías.
+- No existan mocks innecesarios.
+- Se reutilicen los mocks compatibles existentes.
+- Los mocks nuevos tengan responsabilidades concretas.
+- Los cuatro Use Cases tengan pruebas significativas.
+- Los cuatro Repositories tengan pruebas significativas.
+- Los Data Sources relevantes tengan pruebas.
+- Los modelos con lógica relevante tengan pruebas.
+- Las operaciones SQLite propias estén verificadas mediante pruebas aisladas cuando sea posible.
+- Las cuatro estrategias de acceso a datos estén verificadas.
+- Los escenarios financieros críticos estén cubiertos.
+- Los escenarios de error estén cubiertos.
+- Las continuaciones financieras estén cubiertas.
+- Las pruebas asíncronas sean deterministas.
+- Las pruebas no utilicen servicios financieros reales.
+- Las pruebas no utilicen información real de clientes.
+- Las pruebas no dependan de una base de datos productiva.
+- Los archivos nuevos tengan encabezados Xcode.
+- Joscar Mota figure como autor de los archivos nuevos.
+- El código y los comentarios estén escritos en inglés.
+- Se respete el estilo del SDK.
+- Se ejecute realmente la suite de pruebas.
+- Se obtenga una medición real de cobertura.
+- Se documente cualquier objetivo de cobertura no alcanzado.
+- No existan regresiones introducidas.
+- RemittancePayment legacy permanezca intacto.
+- La infraestructura compartida permanezca intacta.
+- Las dependencias permanezcan intactas.
+
+## 36. Informe final obligatorio
+
+Entrega el informe directamente en el chat, en español.
+
+No generes archivos README ni documentos adicionales dentro del repositorio.
+
+### A. Resumen de resultados
+
+Indica:
+
+- Total de archivos de pruebas.
+- Total de pruebas implementadas.
+- Total de pruebas ejecutadas.
+- Total de pruebas exitosas.
+- Total de pruebas fallidas.
+- Total de pruebas omitidas.
+- Total de mocks nuevos.
+- Total de mocks reutilizados.
+- Cobertura inicial.
+- Cobertura final.
+- Incremento en puntos porcentuales.
+
+### B. Estructura definitiva
+
+Presenta el árbol real de carpetas y archivos de pruebas de RemittancePaymentV2.
+
+### C. Matriz de cobertura
+
+| Componente | Líneas ejecutables | Líneas cubiertas | Cobertura inicial | Cobertura final | Objetivo | Estado |
+|---|---:|---:|---:|---:|---:|---|
+
+Incluye todos los archivos productivos de RemittancePaymentV2.
+
+### D. Cobertura por capa
+
+| Capa | Cobertura | Pruebas ejecutadas | Estado |
+|---|---:|---:|---|
+
+Incluye:
+
+- Domain/UseCase.
+- Data/Repository.
+- Data/DataSource.
+- Data/Model.
+- Cobertura general.
+
+### E. Inventario de pruebas
+
+| Archivo de pruebas | Componente probado | Escenarios cubiertos | Total de pruebas | Estado |
+|---|---|---|---:|---|
+
+### F. Inventario de mocks
+
+| Mock | Nuevo o reutilizado | Dependencia simulada | Pruebas consumidoras | Justificación |
+|---|---|---|---|---|
+
+Justifica individualmente la necesidad de cada mock nuevo.
+
+### G. Escenarios financieros críticos
+
+| Escenario | Prueba | Resultado | Evidencia |
+|---|---|---|---|
+
+Incluye los escenarios de Payment, Retry, autenticación, duplicados, errores, persistencia y continuaciones financieras.
+
+### H. Persistencia SQLite
+
+Indica:
+
+- Pruebas unitarias realizadas.
+- Pruebas de integración local realizadas.
+- Base de datos de pruebas utilizada.
+- Operaciones verificadas.
+- Aislamiento.
+- Limpieza.
+- Limitaciones.
+
+### I. Código no cubierto
+
+Identifica las funciones y ramas relevantes que permanecen sin cobertura.
+
+Para cada una indica:
+
+- Archivo.
+- Método.
+- Motivo.
+- Riesgo.
+- Posibilidad de cubrirla.
+- Justificación si no corresponde agregar más pruebas.
+
+### J. Defectos encontrados
+
+| Defecto | Archivo | Escenario | Severidad | Estado |
+|---|---|---|---|---|
+
+Diferencia defectos reales de errores en las pruebas.
+
+### K. Cambios productivos
+
+Identifica cualquier modificación realizada dentro del código productivo de RemittancePaymentV2.
+
+Justifica cada cambio.
+
+Confirma que no se modificaron componentes compartidos ni el módulo legacy.
+
+### L. Evidencias de ejecución
+
+Presenta:
+
+- Comandos ejecutados.
+- Resultado de compilación.
+- Resultado de ejecución.
+- Resultado de cobertura.
+- Ruta del resultado .xcresult cuando esté disponible.
+- Limitaciones del entorno.
+
+### M. Estado final
+
+Utiliza uno de los siguientes estados:
+
+- TEST SUITE READY.
+- CHANGES REQUIRED.
+- VALIDATION INCOMPLETE.
+- BLOCKED.
+
+No declares TEST SUITE READY si existen pruebas financieras críticas pendientes, defectos bloqueantes o validaciones relevantes sin ejecutar.
+
+## 37. Instrucción final
+
+Comienza inspeccionando las pruebas existentes y la estructura real de BPDCoreLibraryTests.
+
+Centraliza todas las pruebas de RemittancePaymentV2.
+
+Reutiliza los mocks existentes.
+
+Crea únicamente los mocks estrictamente necesarios.
+
+Implementa pruebas significativas para cada capa del módulo.
+
+Prioriza los escenarios financieros críticos.
+
+Utiliza pruebas unitarias para aislar comportamientos y pruebas de integración local para verificar la persistencia SQLite.
+
+Ejecuta las pruebas realmente.
+
+Mide la cobertura real.
+
+Identifica los escenarios relevantes que todavía no están cubiertos.
+
+Continúa mejorando la cobertura mientras existan pruebas significativas que agregar dentro del alcance autorizado.
+
+No persigas porcentajes artificiales.
+
+No modifiques la arquitectura para facilitar las pruebas.
+
+No realices todavía la integración con la aplicación consumidora.
+
+El objetivo es entregar una suite de pruebas profesional, confiable, organizada, mantenible y consistente con los estándares de un SDK financiero.
