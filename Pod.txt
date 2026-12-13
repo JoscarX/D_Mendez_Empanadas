@@ -2791,3 +2791,8 @@ No declares el módulo como aprobado únicamente porque supera las pruebas.
 No declares una validación exitosa sin evidencia.
 
 Finaliza únicamente después de completar la auditoría, corregir los incumplimientos solucionables, repetir las validaciones afectadas y presentar el informe técnico final con el estado real de RemittancePaymentV2.
+
+
+
+
+Encontré un bloqueo para cerrar V2 cumpliendo la restricción de aislamiento: RSA2FactorProvider recupera el contexto de Analyze para OTP/biometría desde Realm, y RiskManagementRepository.analyzeRequest también lee tokens de dispositivo desde su Data Source local Realm. Reutilizarlos introduce dependencia indirecta de Realm; omitir esos campos puede alterar el contexto antifraude y no está validado. ¿Qué criterio debo seguir?
