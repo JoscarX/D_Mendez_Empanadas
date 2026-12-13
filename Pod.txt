@@ -1,495 +1,1420 @@
-# Segunda investigación arquitectónica — RemittancePayment y delimitación de dependencias Realm
+# Segunda investigación arquitectónica — RemittancePayment y dependencias Realm
 
-## 1. Objetivo
+## 1. Árbol completo de RemittancePayment
 
-Continúa la investigación arquitectónica anterior del SDK.
+```text
+BPDCoreLibrary/Modules/Transactions/RemittancePayment/
+├── Data/
+│   ├── Datasource/
+│   │   ├── Payment/
+│   │   │   ├── RemittancePaymentLocalDataSource.swift
+│   │   │   └── RemittancePaymentRemoteDataSource.swift
+│   │   ├── RemittanceClaim/
+│   │   │   └── RemittanceClaimRemoteDataSource.swift
+│   │   └── Retry/
+│   │       ├── RemittanceRetryLocalDataSource.swift
+│   │       └── RemittanceRetryRemoteDataSource.swift
+│   ├── Model/
+│   │   ├── Local/
+│   │   │   ├── RemittanceHistoryRealmModel.swift
+│   │   │   ├── RemittanceRetryInputRealmModel.swift
+│   │   │   └── RemittanceTransactionDataRealmModel.swift
+│   │   ├── Public/
+│   │   │   ├── RemittanceRetryInput.swift
+│   │   │   └── RemittanceRetryOutput.swift
+│   │   ├── Remote/
+│   │   │   ├── RemittanceClaimRequestModel.swift
+│   │   │   ├── RemittanceClaimResponseModel.swift
+│   │   │   ├── RemittanceHistoryRequest.swift
+│   │   │   ├── RemittanceHistoryRequestModel.swift
+│   │   │   ├── RemittanceHistoryResponseModel.swift
+│   │   │   ├── RemittanceRetryRequestModel.swift
+│   │   │   └── RemittanceRetryResponseModel.swift
+│   │   ├── RemittanceHistory.swift
+│   │   └── RemittanceTransactionData.swift
+│   └── Repository/
+│       ├── RemittanceClaim/
+│       │   └── RemittanceClaimRepository.swift
+│       ├── RemittancePaymentRepository.swift
+│       └── RemittanceRetryRepository.swift
+└── Domain/
+    ├── Coordinator/
+    │   ├── RemittancePaymentCoordinator.swift
+    │   └── RemittanceRetryCoordinator.swift
+    ├── Interactor/
+    │   ├── RemittanceClaimInteractor.swift
+    │   ├── RemittanceHistoricalInteractor.swift
+    │   ├── RemittancePaymentInteractor.swift
+    │   └── RemittanceRetryInteractor.swift
+    ├── Presenter/
+    │   ├── RemittanceClaimPresenter.swift
+    │   ├── RemittanceHistoricalPresenter.swift
+    │   ├── RemittancePaymentPresenter.swift
+    │   └── RemittanceRetryPresenter.swift
+    └── UseCase/
+        ├── RemittanceClaimUseCase.swift
+        ├── RemittanceHistoricalUseCase.swift
+        ├── RemittancePaymentUseCase.swift
+        └── RemittanceRetryUseCase.swift
+```
 
-Necesito recopilar información técnica adicional para definir posteriormente la distribución definitiva de carpetas, nombres de archivos, responsabilidades y límites arquitectónicos del nuevo módulo RemittancePaymentV2.
+## 2. Inventario de archivos y responsabilidades
 
-Esta investigación debe prestar especial atención a las dependencias directas e indirectas de Realm, su relación con las operaciones de remesas y su utilización por otros módulos del SDK.
+### Data/Datasource/Payment
 
-Tu responsabilidad sigue siendo exclusivamente investigar y documentar el código existente.
+| Archivo | Responsabilidad y tipos | Dependencias principales | Consumidores |
+|---|---|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Datasource/Payment/RemittancePaymentLocalDataSource.swift | `RemittancePaymentLocalDataSourceProtocol`, `RemittancePaymentLocalDataSource`. Histórico, transacción temporal, internal payment y cuenta dashboard en Realm. | `RealmManagerProtocol`, `RemittanceHistoryRealmModel`, `RemittanceTransactionDataRealmModel`, `NewTransactionInternalRealmModel`, `AnalyzeRealmModel`, `AnalyzeEntity`, `DashboardRealmAccountModel`. | `RemittancePaymentRepository`, `RemittancePaymentInteractor`, coordinador modular. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Datasource/Payment/RemittancePaymentRemoteDataSource.swift | Operaciones remotas de prepare, remittance prepare, categorías, consulta, histórico y ejecución. | `NetworkProviderProtocol`, modelos request/response remotos, endpoints V10. | `RemittancePaymentRepository`. |
 
-## 2. Contexto obligatorio de la futura migración
+### Data/Datasource/RemittanceClaim
 
-Realm es una tecnología que el equipo está retirando progresivamente del SDK. Está prevista una migración general hacia SQLite para finales de año.
+| Archivo | Responsabilidad y tipos | Dependencias principales | Consumidores |
+|---|---|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Datasource/RemittanceClaim/RemittanceClaimRemoteDataSource.swift | `RemittanceClaimRemoteDataSourceProtocol`, `RemittanceClaimRemoteDataSource`. Ejecuta claim remoto. | `NetworkProviderProtocol`, `RemittanceClaimRequestModel`, `RemittanceClaimResponseModel`, endpoint V5. | `RemittanceClaimRepository`, `RemittanceClaimInteractor`. |
 
-RemittancePaymentV2 forma parte de esta evolución, pero su alcance no corresponde a una migración global de todo el SDK.
+### Data/Datasource/Retry
 
-Los requerimientos establecidos son:
+| Archivo | Responsabilidad y tipos | Dependencias principales | Consumidores |
+|---|---|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Datasource/Retry/RemittanceRetryLocalDataSource.swift | Guarda, obtiene y elimina `RemittanceRetryInputRealmModel`. También elimina el estado compartido del retry: cuentas validadas, Analyze Realm y entidades asociadas. | `RealmManagerProtocol`, `TransactionAccountValidatedRealmModel`, `AnalyzeRealmModel`, `AnalyzeEntity`, `RemittanceRetryInputRealmModel`. | `RemittanceRetryRepository`, `RemittanceRetryInteractor`. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Datasource/Retry/RemittanceRetryRemoteDataSource.swift | Ejecuta el endpoint de retry. | `NetworkProviderProtocol`, `RemittanceRetryRequestModel`, `RemittanceRetryResponseModel`, endpoint V5. | `RemittanceRetryRepository`. |
 
-- RemittancePaymentV2 no debe depender funcionalmente de Realm.
-- Se migrarán a SQLite los modelos y componentes de persistencia exclusivos de remesas que sean necesarios.
-- También deberán identificarse las dependencias Realm que afecten directa o indirectamente las operaciones de remesas.
-- Los componentes compartidos con otros módulos deberán analizarse cuidadosamente para evitar modificaciones que afecten a sus consumidores.
-- Los módulos que todavía utilizan Realm deben continuar funcionando.
-- La carpeta original RemittancePayment y todos sus archivos deben permanecer intactos.
-- La infraestructura SQLite existente debe reutilizarse cuando corresponda.
-- No se realizará una migración global de Realm.
-- No se eliminarán modelos Realm utilizados por otros módulos.
-- No se modificarán contratos públicos existentes de otros módulos.
-- No se introducirán duplicaciones o abstracciones innecesarias.
+### Data/Model/Local
 
-Estos requerimientos deben orientar la investigación, pero no constituyen autorización para implementar cambios.
+| Archivo | Responsabilidad y tipos |
+|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Local/RemittanceHistoryRealmModel.swift | `RemittanceHistoryRealmModel: Object`, `RemittanceHistoryRealmModelMapper`. Persistencia local del histórico remoto. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Local/RemittanceRetryInputRealmModel.swift | `RemittanceRetryInputRealmModel: Object`. Conserva temporalmente entidad y número de remesa para continuar el retry después de OTP o biometría. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Local/RemittanceTransactionDataRealmModel.swift | `RemittanceTransactionDataRealmModel: Object`. Copia temporal completa del `NewTransactionRequestModel` para el flujo de duplicado. |
 
-## 3. Restricciones
+### Data/Model/Public
 
-Trabaja exclusivamente en modo lectura.
+| Archivo | Responsabilidad y tipos |
+|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Public/RemittanceRetryInput.swift | `RemittanceRetryInput`, `RemittanceTransactionDataInput`. Contratos públicos de entrada para retry. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Public/RemittanceRetryOutput.swift | `RemittanceRetryOutput`, `RemittanceTransactionOutput`. Contrato público de resultado del retry. |
 
-- No modifiques archivos.
-- No crees archivos ni carpetas.
-- No generes implementaciones.
-- No diseñes RemittancePaymentV2.
-- No propongas nuevos nombres de archivos.
-- No ejecutes migraciones.
-- No modifiques modelos Realm.
-- No modifiques SQLiteManager.
-- No modifiques SQLiteMigrationManager.
-- No modifiques SQLMigrationHelper.
-- No modifiques componentes compartidos.
-- No modifiques configuraciones.
-- No realices commits.
-- No tomes decisiones de implementación.
+### Data/Model/Remote
 
-Devuelve toda la información directamente en el chat mediante Markdown.
+| Archivo | Responsabilidad y tipos |
+|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Remote/RemittanceHistoryRequest.swift | `RemittanceHistoryRequest: NetworkRequest`. Construye headers, params y payload histórico. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Remote/RemittanceHistoryRequestModel.swift | `RemittanceHistoryRequestModel: Codable`. Filtros histórico. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Remote/RemittanceHistoryResponseModel.swift | `RemittanceHistoryResponseModel`, `RemittanceHistoryObject`, `TRXObject`. DTO remoto histórico. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Remote/RemittanceClaimRequestModel.swift | `RemittanceClaimInput`, `RemittanceClaimRequestModel`. Entrada pública e interna. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Remote/RemittanceClaimResponseModel.swift | `RemittanceClaimResponseModel: Codable`. Respuesta pública. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Remote/RemittanceRetryRequestModel.swift | `RemittanceRetryRequestModel: Codable`. Payload interno de retry. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Remote/RemittanceRetryResponseModel.swift | `RemittanceRetryResponseModel`, `RemittanceTransaction: Codable`. Resultado remoto retry. |
 
-## 4. Árbol completo de RemittancePayment
+### Data/Repository
 
-Devuelve el árbol completo y expandido de:
+| Archivo | Responsabilidad y tipos |
+|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Repository/RemittancePaymentRepository.swift | `RemittancePaymentDataSource`, `RemittancePaymentRepositoryProtocol`, `RemittancePaymentRepository`. Coordina remote/local y genera el request remoto final desde datos Realm. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Repository/RemittanceRetryRepository.swift | `RemittanceRetryRepositoryProtocol`, `RemittanceRetryRepository`. Separa retry remoto y estado Realm. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Repository/RemittanceClaim/RemittanceClaimRepository.swift | `RemittanceClaimRepositoryProtocol`, `RemittanceClaimRepository`. Operación remota exclusiva. |
 
-Modules/Transactions/RemittancePayment/
+### Domain/Interactor
 
-En la investigación anterior quedaron carpetas sin expandir:
+| Archivo | Responsabilidad y tipos |
+|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Interactor/RemittancePaymentInteractor.swift | `RemittancePaymentInteractorInputProtocol`, `RemittancePaymentInteractorOutputProtocol`, `RemittancePaymentInteractor`. Valida, construye transacciones, duplica, ejecuta analyze/Risk y coordina el pago. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Interactor/RemittanceHistoricalInteractor.swift | Contratos de entrada/salida y consulta de histórico mediante el repository. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Interactor/RemittanceRetryInteractor.swift | Ejecuta analyze del retry, guarda temporalmente el input y procesa OTP/biometría. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Interactor/RemittanceClaimInteractor.swift | Convierte el input público y invoca el claim remoto. |
 
-- Data/Model/Local.
-- Data/Model/Public.
-- Data/Model/Remote.
-- Domain/Interactor.
-- Domain/Presenter.
-- Domain/UseCase.
+### Domain/Presenter
 
-Necesito conocer todos los nombres reales de archivos y carpetas.
+| Archivo | Responsabilidad y tipos |
+|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Presenter/RemittancePaymentPresenter.swift | Reenvía llamadas al interactor y respuestas al Use Case, con entrega en `DispatchQueue.main`. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Presenter/RemittanceHistoricalPresenter.swift | Puente histórico interactor→Use Case en main queue. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Presenter/RemittanceRetryPresenter.swift | Puente retry y señales de challenge. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Presenter/RemittanceClaimPresenter.swift | Puente claim interactor→Use Case. |
 
-Para cada archivo identifica su responsabilidad, tipos declarados, dependencias y consumidores.
+### Domain/UseCase
 
-No omitas archivos pequeños ni extensiones.
+| Archivo | Responsabilidad y tipos |
+|---|---|
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittancePaymentUseCase.swift | API pública de pago, prepare, consulta y categorías. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittanceHistoricalUseCase.swift | API pública del histórico. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittanceRetryUseCase.swift | API pública de retry y autenticadores. |
+| BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittanceClaimUseCase.swift | API pública de reclamo. |
 
-## 5. Inventario completo de modelos
+## 3. Inventario de modelos
 
-Para cada modelo utilizado directa o indirectamente por RemittancePayment identifica:
+### Exclusivos o compartidos dentro de RemittancePayment
 
-- Nombre exacto.
-- Ruta relativa.
-- Tipo declarado.
-- Modificador de acceso.
-- Propiedades y tipos.
-- Protocolos implementados.
-- Inicializadores relevantes.
-- Dependencias.
-- Consumidores.
-- Responsabilidad.
-- Clasificación como input, output, request, response, persistencia o estado temporal.
-- Dependencias de Realm, SQLite u otros frameworks.
+#### `RemittanceHistoryRealmModel`
 
-Clasifica cada modelo según su alcance:
+Ruta:
+- BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Local/RemittanceHistoryRealmModel.swift
 
-- Exclusivo de RemittancePayment.
-- Compartido entre operaciones de remesas.
-- Compartido con otros módulos financieros.
-- Compartido globalmente por el SDK.
-- Alcance no confirmado.
+Tipo:
+- Clase interna de Realm, `Object`.
+- Primary key: `remesa`.
 
-No determines todavía qué nuevos modelos deben crearse.
+Propiedades:
+- Información principal: `amount`, `cambiodivisa`, `currency`, `remittanceDate`, `monedapago`, `montoapagar`, `montopago`, `ordenante`.
+- Información de resultado: `responseCode`, `errorcode`, `errordescription`.
+- Información de transacción: `trxDate`, `entidad`, `remesa`, `trxType`, `trxStatusValidation`, `mtype`.
+- Información adicional: `remesabpd`, `tasa`, `tasapago`, `channel`, `accredited`, `creditAccountNumber`, `creditAccountCurrency`, `claimRemittance`, `accountDepositAccepted`.
 
-## 6. Use Cases y contratos públicos
+Inicializadores:
+- `convenience init(model: RemittanceHistory)`.
 
-Extrae las firmas completas de los métodos públicos, inicializadores, propiedades y delegados de:
+Consumo confirmado:
+- Escritura desde `RemittancePaymentLocalDataSource.saveRemittanceHistorical`.
+- Lectura desde `getRemittanceHistorical`.
+- Conversión pública mediante `RemittanceHistoryRealmModelMapper`.
 
-- RemittancePaymentUseCase.
-- RemittanceHistoricalUseCase.
-- RemittanceRetryUseCase.
-- RemittanceClaimUseCase.
+Clasificación:
+- Exclusivo de las operaciones de histórico de remesas.
+- Caché remota recuperable desde backend.
+- No posee equivalente SQLite confirmado.
 
-Relaciona cada operación con los componentes que utiliza actualmente:
+#### `RemittanceRetryInputRealmModel`
 
-- Presenter.
-- Interactor.
-- Repository.
-- Data Source.
-- Modelos.
-- Servicios.
-- Managers.
-- Infraestructura compartida.
+Ruta:
+- BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Local/RemittanceRetryInputRealmModel.swift
 
-Identifica los contratos que contienen tipos Realm o que dependen indirectamente de información persistida mediante Realm.
+Tipo:
+- Clase interna `Object`.
 
-## 7. Repositories y Data Sources
+Propiedades:
+- `entity: String`
+- `remittanceNumber: String`
 
-Extrae las firmas de los protocolos y métodos de los repositories y data sources existentes.
+Inicializadores:
+- `convenience init(model: RemittanceRetryInput)`
+- `toPublicModel() -> RemittanceRetryInput`
 
-Documenta qué operaciones pertenecen a:
+Ciclo de vida:
+- Se crea antes de manejar el análisis del retry.
+- Se consulta tras resolver OTP o biometría.
+- Se elimina en `clearRealmData`.
+- No posee primary key.
 
-- Payment.
-- Historical.
+Clasificación:
+- Exclusivo de retry.
+- Estado temporal necesario para continuar el flujo.
+- No recuperable de forma local por sí mismo; requiere backend con `transactionId`.
+- No posee equivalente SQLite confirmado.
+
+#### `RemittanceTransactionDataRealmModel`
+
+Ruta:
+- BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Local/RemittanceTransactionDataRealmModel.swift
+
+Tipo:
+- Clase interna `Object`.
+
+Propiedades:
+- Cuenta origen/destino, tipos y monedas.
+- Montos.
+- Datos correlativos, remittance number, entidad y otros datos de beneficiario.
+- `cambioDivisa`, `statementInquiry`, `transactionType`.
+
+Inicializador:
+- `convenience init(model: NewTransactionRequestModel)`
+- `toPublicModel() -> RemittanceTransactionData`.
+
+Ciclo de vida:
+- Se crea cuando hay transacción duplicada y el flujo no continúa inmediatamente.
+- Se consulta desde `proceedWithPayment`.
+- Se elimina junto con las entidades internas y Analyze al finalizar o limpiar.
+- No tiene primary key.
+
+Clasificación:
+- Exclusivo de remesas.
+- Estado temporal de transacción.
+- No confirmado que sobreviva al cierre app como garantía funcional.
+- No posee equivalente SQLite confirmado.
+
+#### `RemittanceRetryInput`
+
+Ruta:
+- BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Public/RemittanceRetryInput.swift
+
+Tipo:
+- `public struct`.
+
+Propiedades:
+- `entity`
+- `remittanceNumber`.
+
+Clasificación:
+- Exclusivo de retry.
+- Input público independiente de Realm.
+- Puede convertirse internamente en `RemittanceRetryRequestModel`.
+
+#### `RemittanceTransactionDataInput`
+
+Ruta:
+- El mismo BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Public/RemittanceRetryInput.swift
+
+Tipo:
+- `public struct`.
+
+Propiedades:
+- `accountNumber`
+- `accountType`
+- `amount`
+- `currency`.
+
+Clasificación:
+- Exclusivo de retry.
+- Input público.
+- No persistido directamente.
+
+#### `RemittanceRetryOutput`
+
+Ruta:
+- BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/Public/RemittanceRetryOutput.swift
+
+Tipo:
+- `public struct: Codable`.
+
+Propiedades:
+- `errorCode`
+- `errorDescription`
+- `transaction: RemittanceTransactionOutput?`.
+
+Clasificación:
+- Output público exclusivo de retry.
+- Independiente de Realm.
+
+#### `RemittanceHistory`
+
+Ruta:
+- BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Model/RemittanceHistory.swift
+
+Tipo:
+- `public class: Identifiable`.
+
+Propiedades:
+- `errorCode`
+- `errorDescription`
+- `remittanceTrxDate`
+- `mainInfo`
+- `otherInfo`
+- `trxInfo`.
+
+Inicializadores:
+- Desde datos remotos.
+- Desde `RemittanceHistoryRealmModel`.
+- Desde `RemittanceHistoryObject`.
+
+Conversión:
+- `toLocalModel()`.
+
+Clasificación:
+- Modelo público compartido por operaciones de histórico.
+- Tiene representación Realm interna.
+- No posee SQLite equivalente confirmado.
+
+### Modelos remotos del módulo
+
+- `RemittanceHistoryRequestModel`: compartido dentro de History; público y Codable.
+- `RemittanceHistoryRequest`: interno, `NetworkRequest`.
+- `RemittanceHistoryResponseModel`, `RemittanceHistoryObject`, `TRXObject`: exclusivos de la respuesta remota histórica.
+- `RemittanceClaimInput`: público, exclusivo de claim.
+- `RemittanceClaimRequestModel`: interno, Codable.
+- `RemittanceClaimResponseModel`: público, exclusivo de claim.
+- `RemittanceRetryRequestModel`: interno, Codable.
+- `RemittanceRetryResponseModel`: interno, Codable.
+- `RemittanceTransaction`: interno, conversión a `RemittanceTransactionOutput`.
+
+### Modelos compartidos utilizados indirectamente
+
+#### `NewTransactionInternalRealmModel`
+
+Ruta:
+- BPDCoreLibrary/Data/Realm/NewTransactionInternalRealmModel.swift
+
+Tipo:
+- `class: Object`.
+
+Propiedades relevantes:
+- `id`
+- `sessionID`
+- `transactionID`
+- Datos de cuenta origen/destino.
+- Montos, monedas y tipos.
+- `transactionFlow`
+- `challengeType`
+- Datos remittance.
+- Datos adicionales y de destinatario.
+- `cambioDivisa`.
+
+Uso confirmado en remesas:
+- Se crea en `saveRemittancePaymentInternalRealm`.
+- Se consulta por `internalId`.
+- Se convierte con `NewTransactionInternalRealmModelMapper`.
+- Se usa para reconstruir `RemittancePaymentRequestModel`.
+
+Alcance:
+- Global compartido por remesas, transferencias, pagos express y otros flujos.
+- No tiene SQLite equivalente confirmado.
+- Modificarlo puede afectar muchos tipos de transacción.
+
+#### `AnalyzeRealmModel`
+
+Ruta:
+- BPDCoreLibrary/Data/Realm/AnalyzeRealmModel.swift
+
+Tipo:
+- `Object`.
+
+Propiedades:
+- `generalEvent`
+- `eventType`
+- `configurationKey`
+- `sessionId`
+- `transactionId`
+- `transactionData`
+- `actionCode`
+- `challengeType`
+- `deviceTokenCookie`
+- `deviceTokenFSO`
+- `autentikarInstance`
+- `typeFlow`.
+
+Uso confirmado:
+- Se guarda después del `/analyze`.
+- Se consulta para OTP, biometría y facial.
+- Se elimina al limpiar la transacción.
+- Utilizado por remesas, retry, pagos, autenticación y QR.
+
+Alcance:
+- Global, no exclusivo de remesas.
+
+#### `GenericTransactionRealmModel`
+
+Parte de BPDCoreLibrary/Data/Realm/AnalyzeRealmModel.swift.
+
+Propiedades:
+- Cuenta origen/destino.
+- Tipos.
+- Monedas.
+- Montos.
+- Beneficiario.
+- Fecha efectiva.
+
+Alcance:
+- Submodelo global incluido dentro de `AnalyzeRealmModel`.
+
+#### `DashboardRealmAccountModel`
+
+Ruta:
+- BPDCoreLibrary/Modules/Dashboard/Products/Data/Model/Local/DashboardRealmAccountModel.swift
+
+Uso confirmado:
+- Remesas obtiene aquí la cuenta destino en `getDashboardAccount`.
+- Otros módulos lo usan para dashboard, pagos, split y quick balance.
+- Existe relación con `ProductSQLiteModel`.
+
+Alcance:
+- Compartido globalmente.
+- Dualidad Realm/SQLite para productos mediante `StorageProvider` y `ProductLocalDataSource`.
+- En RemittancePayment el acceso actual es directamente Realm y no pasa por `StorageProvider`.
+
+#### `TransactionParametersRealmModel`
+
+Usado por el flujo modernizado de transacciones.
+
+Información:
+- Cuenta origen/destino.
+- Tipos y monedas.
+- Montos.
+- Beneficiario.
+
+Persistencia:
+- Se guarda y consulta desde `TransactionsPaymentLocalDataSource`.
+- Realm exclusivo confirmado.
+- Compartido por múltiples pagos.
+
+#### `TransactionFlowEntity`
+
+Usado para conservar la siguiente acción del flujo:
+- `getLastPaymentAction`
+- `setNextPaymentAction`
+- Duplicate, analyze, proceed, OTP o biometría.
+
+Persistencia:
+- Realm.
+- Alcance financiero compartido.
+
+#### `PayActualTransactionRealmModel`
+
+Conserva una transacción para detectar duplicados.
+
+Uso:
+- Es consultada a través de `RecentTransactionEntity`, no necesariamente usada directamente por RemittancePayment.
+
+La dependencia real de remesas es indirecta:
+- `RemittancePaymentInteractor` llama a `TransactionsPaymentRepository.isDuplicatedTransaction`.
+- La repository delega a `TransactionsPaymentLocalDataSource`.
+- El local source consulta el histórico reciente en Realm.
+
+## 4. Contratos públicos
+
+### `RemittancePaymentUseCase`
+
+Propiedades:
+
+```swift
+var presenter: RemittancePaymentPresenterProtocol
+public weak var eventDelegate: RemittancePaymentUseCaseDelegate?
+```
+
+Inicializadores:
+
+```swift
+public init()
+init(presenter: RemittancePaymentPresenterProtocol)
+```
+
+Métodos:
+
+```swift
+public func preparePayment(model: RemittancePrepareRequestModel)
+public func remittancePrepare(model: RemittancePrepareRequestModel)
+public func getRemittance(model: RemittanceGetRequestModel)
+public func getCategoryList()
+public func getCategoryListDetail(model: RemittanceListDetailRequestModel)
+public func payment(model: BPDRemittancePaymentRequestModel,
+                    amount: Double,
+                    currencyFrom: String)
+public func proceedWithPayment()
+```
+
+Delegado:
+
+```swift
+public protocol RemittancePaymentUseCaseDelegate: AnyObject {
+    func preparePaymentResult(_ response: BPDResults<RemittancePrepareResponseModel>)
+    func paymentResult(_ response: BPDResults<BPDRemittancePaymentResponseModel>)
+    func getRemittanceResult(_ response: BPDResults<RemittanceGetResponseModel>)
+    func getCategoryListResult(_ response: BPDResults<[BPDRemittanceCategoryListModel]>)
+    func getCategoryListDetailResult(_ response: BPDResults<[BPDRemittanceDetailListModel]>)
+    func remittancePrepareResult(_ response: BPDResults<PrepareRemittanceOutput>)
+    func receiveInvalidUserState()
+    func receiveTokenSignal(transactionId: String)
+}
+```
+
+Dependencias indirectas de Realm:
+- `payment` usa el interactor.
+- El interactor usa `RemittancePaymentRepository`.
+- El repository lee `DashboardRealmAccountModel`.
+- Puede guardar y consultar `RemittanceTransactionDataRealmModel`.
+- Puede guardar `NewTransactionInternalRealmModel`.
+- Puede guardar `AnalyzeRealmModel`.
+- `proceedWithPayment` consulta `RemittanceTransactionDataRealmModel`.
+
+Archivo:
+- BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittancePaymentUseCase.swift
+
+### `RemittanceHistoricalUseCase`
+
+```swift
+public weak var eventDelegate: RemittanceHistoricalUseCaseDelegate?
+public init()
+init(presenter: RemittanceHistoricalPresenterProtocol)
+
+public func getRemittanceHistorical(model: RemittanceHistoryRequestModel)
+```
+
+Delegado:
+
+```swift
+public protocol RemittanceHistoricalUseCaseDelegate: AnyObject {
+    func getRemittanceHistoricalResult(_ response: BPDResults<[RemittanceHistory]>)
+}
+```
+
+Dependencia Realm:
+- `RemittanceHistoryRealmModel`.
+- La estrategia actual es `.remoteFirst`.
+- No existe SQLite equivalente.
+
+### `RemittanceRetryUseCase`
+
+```swift
+public weak var remittanceRetryDelegate: RemittanceRetryUseCaseDelegate?
+
+public init()
+init(presenter: RemittanceRetryPresenterProtocol)
+
+public func retryRemittance(model: RemittanceRetryInput,
+                            transactionData: RemittanceTransactionDataInput)
+public func callTokenNotifyRemittanceRetry(token: String)
+public func callBiometricNotifyRemittanceRetry(minutias: Minutias)
+```
+
+Delegado:
+
+```swift
+public protocol RemittanceRetryUseCaseDelegate: AnyObject {
+    func retryRemittanceResponse(_ result: BPDResults<RemittanceRetryOutput>)
+    func receiveChallengeSignal(type: AnalyzeChallenge)
+}
+```
+
+Dependencias Realm:
+- `RemittanceRetryInputRealmModel`.
+- `AnalyzeRealmModel`.
+- `AnalyzeEntity`.
+- `TransactionAccountValidatedRealmModel`.
+
+### `RemittanceClaimUseCase`
+
+```swift
+public weak var eventDelegate: RemittanceClaimUseCaseDelegate?
+
+public init()
+init(presenter: RemittanceClaimPresenterProtocol)
+
+public func setRemittanceClaim(model: RemittanceClaimInput)
+```
+
+Delegado:
+
+```swift
+public protocol RemittanceClaimUseCaseDelegate: AnyObject {
+    func setRemittanceClaimResponse(_ result: BPDResults<RemittanceClaimResponseModel>)
+}
+```
+
+No se encontró una dependencia declarada o utilizada de Realm en Claim.
+
+## 5. Repositories y Data Sources
+
+### `RemittancePaymentRepositoryProtocol`
+
+Firma confirmada:
+
+```swift
+func getDashboardAccount(accountNumber: String, currency: String)
+    async -> Result<Product, BPDError>
+
+func saveRemittancePaymentInternalRealm(
+    model: NewTransactionRequestModel,
+    sessionId: String,
+    transactionId: String,
+    challengeType: AnalyzeGenericChallengeType
+) async -> Result<String, BPDError>
+
+func remittancePaymentTransaction(internalId: String)
+    async -> Result<RemittancePaymentResponseModel, BPDError>
+
+func remittancePrepare(model: RemittancePrepareRequestModel)
+    async -> Result<PrepareRemittanceResponseModel, BPDError>
+
+func prepareRemittance(model: RemittancePrepareRequestModel)
+    async -> Result<RemittancePrepareResponseModel, BPDError>
+
+func getRemittance(model: RemittanceGetRequestModel)
+    async -> Result<RemittanceGetResponseModel, BPDError>
+
+func getCategoryList()
+    async -> Result<RemittanceListCatResponseModel, BPDError>
+
+func getCategoryListDetail(model: RemittanceListDetailRequestModel)
+    async -> Result<RemittanceListDetailResponseModel, BPDError>
+
+func getTemporalRemittanceDataTransaction()
+    async -> Result<RemittanceTransactionData, BPDError>
+
+func saveTemporalRemittanceDataTransaction(model: NewTransactionRequestModel) async
+func clearTransactionData() async
+
+func getRemittanceHistorical(
+    model: RemittanceHistoryRequestModel,
+    strategy: DataAccessStrategy
+) async -> Result<[RemittanceHistory], BPDError>
+
+func saveRemittanceHistorical(_ historical: [RemittanceHistory])
+```
+
+Archivo:
+- BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Repository/RemittancePaymentRepository.swift
+
+Dependencias directas:
+- `RemittancePaymentRemoteDataSourceProtocol`.
+- `RemittancePaymentLocalDataSourceProtocol`.
+
+Uso Realm confirmado:
+- Histórico.
+- Cuenta dashboard.
+- Datos temporales.
+- Internal transaction.
+- Analyze se elimina, pero la operación no es directamente responsable de su consulta.
+
+### `RemittancePaymentRemoteDataSourceProtocol`
+
+Métodos:
+
+```swift
+func getCategoryListDetail(model: RemittanceListDetailRequestModel)
+    async -> Result<RemittanceListDetailResponseModel, BPDError>
+
+func getRemittance(model: RemittanceGetRequestModel)
+    async -> Result<RemittanceGetResponseModel, BPDError>
+
+func getCategoryList()
+    async -> Result<RemittanceListCatResponseModel, BPDError>
+
+func remittancePaymentTransaction(model: RemittancePaymentRequestModel)
+    async -> Result<RemittancePaymentResponseModel, BPDError>
+
+func prepareRemittance(model: RemittancePrepareRequestModel)
+    async -> Result<RemittancePrepareResponseModel, BPDError>
+
+func remittancePrepare(model: RemittancePrepareRequestModel)
+    async -> Result<PrepareRemittanceResponseModel, BPDError>
+```
+
+No utiliza Realm directamente.
+
+### `RemittancePaymentLocalDataSourceProtocol`
+
+Métodos:
+
+```swift
+func saveRemittancePaymentInternalRealm(model: NewTransactionInternalResponseModel)
+    async -> Result<String, BPDError>
+func clearTransactionData() async
+func saveTemporalRemittanceDataTransaction(model: RemittanceTransactionDataRealmModel) async
+func getTemporalRemittanceDataTransaction()
+    async -> Result<RemittanceTransactionDataRealmModel, BPDError>
+func getTransactionAccountValidatedRealmData()
+    async -> Result<TransactionAccountValidatedRealmModel, BPDError>
+func getRemittancePaymentInternalRealm(internalId: String)
+    async -> Result<NewTransactionInternalRealmModel, BPDError>
+func getDashboardAccount(accountNumber: String, currency: String)
+    async -> Result<Product, BPDError>
+func saveRemittanceHistorical(_ historical: [RemittanceHistory])
+```
+
+Uso Realm directo confirmado.
+
+### `RemittanceRetryRepositoryProtocol`
+
+```swift
+func retryRemittance(model: RemittanceRetryRequestModel)
+    async -> Result<RemittanceRetryResponseModel, BPDError>
+func getRemittanceRetryRealmModel() async -> RemittanceRetryInput?
+func saveRemittanceRetryRequest(model: RemittanceRetryInput) async
+func clearRealmData() async
+```
+
+Persistencia:
+- Directamente Realm para el input de retry.
+- Remoto para el resultado.
+- Limpia `TransactionAccountValidatedRealmModel`, `AnalyzeRealmModel`, `AnalyzeEntity` y el retry model.
+
+### `RemittanceClaimRepositoryProtocol`
+
+```swift
+func setRemittanceClaim(model: RemittanceClaimRequestModel)
+    async -> Result<RemittanceClaimResponseModel, BPDError>
+```
+
+El claim no tiene persistencia local.
+
+## 6. Dependencias directas e indirectas de Realm
+
+### Dependencias directas declaradas
+
+1. `RemittanceHistoryRealmModel`.
+2. `RemittanceRetryInputRealmModel`.
+3. `RemittanceTransactionDataRealmModel`.
+4. `NewTransactionInternalRealmModel`.
+5. `AnalyzeRealmModel`.
+6. `AnalyzeEntity`.
+7. `TransactionAccountValidatedRealmModel`.
+8. `DashboardRealmAccountModel`.
+9. Productos y estado de transacciones usados por `TransactionInteractorProvider`.
+
+### Dependencias indirectas reales
+
+#### Pago
+
+`RemittancePaymentInteractor.payment`
+→ `RemittancePaymentRepository`
+→ `RemittancePaymentLocalDataSource`
+→ `RealmManager`
+→ `DashboardRealmAccountModel`.
+
+Después:
+
+`RemittancePaymentInteractor.analyze`
+→ `RiskManagementRepository`
+→ `RiskManagementLocalDatasource`
+→ `AnalyzeRealmModel`
+→ `GenericTransactionRealmModel`.
+
+Después:
+
+`RemittancePaymentInteractor`
+→ `TransactionsPaymentRepository`
+→ `TransactionsPaymentLocalDataSource`
+→ `RecentTransactionEntity`
+→ detección de duplicado.
+
+#### Retry
+
+`RemittanceRetryInteractor.retryRemittance`
+→ `RSA2FactorProvider`
+→ `RiskManagementRepository`
+→ `AnalyzeRealmModel`.
+
+Después:
+
+OTP/biometría
+→ `RSA2FactorProvider.getAnalyzeInfoFromRealm`
+→ `RiskManagementLocalDatasource.getAnalyzeData`
+→ `AnalyzeRealmModel`.
+
+Después:
+
+`RemittanceRetryRepository`
+→ `RemittanceRetryLocalDataSource`
+→ `RemittanceRetryInputRealmModel`.
+
+#### Ejecución
+
+`RemittancePaymentInteractor`
+→ `TransactionsPaymentRepository`
+→ `TransactionsPaymentLocalDataSource`
+→ `NewTransactionInternalRealmModel`
+→ `PaymentTransactionRealmModel`
+→ remoto.
+
+### Dependencia declarada versus utilizada
+
+- El claim remoto no usa Realm.
+- Histórico usa Realm solo para caché local.
+- Prepare, category y get Remittance no usan Realm directamente.
+- Payment, retry y proceed sí tienen dependencias reales.
+- El Public API de payment no declara tipos Realm, pero su implementación final depende de ellos.
+- El flujo de retry tampoco expone Realm en el API público, pero su repository lo utiliza internamente.
+
+## 7. Análisis individual de modelos Realm
+
+### `RemittanceHistoryRealmModel`
+
+- Lectura: fetch de todos los objetos.
+- Escritura: update asincrónico por elemento.
+- Eliminación: no confirmada específicamente.
+- No hay filtro por usuario o rango en local.
+- La implementación actual devuelve todo el cache disponible.
+- No hay primary key distinta de `remesa`.
+- No tiene relaciones.
+- Representa caché, no estado continuo de una transacción.
+- Puede reconstruirse desde backend.
+- No posee equivalente SQLite.
+
+### `RemittanceRetryInputRealmModel`
+
+- Lectura: único objeto.
+- Escritura: replace.
+- Eliminación: junto con los datos de retry y análisis.
+- Sin primary key.
+- Representa estado temporal.
+- Contiene datos mínimos necesarios entre fases.
+- Debe existir hasta finalizar OTP/biometría o limpiar ante error.
+- No tiene equivalente SQLite.
+
+### `RemittanceTransactionDataRealmModel`
+
+- Lectura: único objeto.
+- Escritura: replace.
+- Eliminación: `clearTransactionData`.
+- Sin primary key.
+- Representa estado temporal de la transacción.
+- Puede reconstruirse desde el request original recibido por el método público.
+- No está confirmado que sobreviva al cierre app.
+- No tiene equivalente SQLite.
+
+### `NewTransactionInternalRealmModel`
+
+- Lectura por `id`.
+- Escritura mediante replace.
+- Eliminación por el module y por logout.
+- Sin primary key declarada.
+- Representa una transacción persistida internamente.
+- Compartido por múltiples tipos de pago.
+- Contiene `sessionID`, `transactionID`, datos de cuentas, challenge y datos remittance.
+- Es usado por:
+  - Remesas.
+  - Recent transaction mapping.
+  - Muchos métodos en `TransactionManager`.
+  - Pagos express, QR, retiros y remesas legacy.
+
+### `AnalyzeRealmModel`
+
+- Lectura única.
+- Escritura replace.
+- Eliminación masiva en logout y flujos de limpieza.
+- Sin primary key.
+- Relación opcional `GenericTransactionRealmModel`.
+- Contiene estado necesario para notificaciones OTP/biométricas/faciales.
+- Compartido por autenticación, pagos y remesas.
+- No tiene equivalente SQLite confirmado.
+
+### `DashboardRealmAccountModel`
+
+- Lectura por número y moneda.
+- Escritura mediante updates del dashboard.
+- Sin primary key declarada en el fragmento analizado.
+- Compartido globalmente.
+- Representa caché de cuentas.
+- Tiene conversión a `Product` público.
+- Tiene relación histórica con el flujo de SQLite de productos.
+
+### `TransactionAccountValidatedRealmModel`
+
+- Leído por remesas y retry en limpieza.
+- Es usado por validaciones de transacciones.
+- No es exclusivo de remesas.
+- Modificar su ciclo de vida afecta a otros pagos.
+
+## 8. Clasificación de componentes exclusivos y compartidos
+
+| Componente | Alcance |
+|---|---|
+| `RemittanceHistoryRealmModel` | Exclusivo remittance histórico |
+| `RemittanceRetryInputRealmModel` | Exclusivo retry |
+| `RemittanceTransactionDataRealmModel` | Exclusivo remittance |
+| `RemittanceHistory` | Compartido dentro de remittance histórico |
+| `RemittanceRetryInput` | Exclusivo retry |
+| `RemittanceRetryOutput` | Exclusivo retry |
+| `NewTransactionInternalRealmModel` | Global financiero |
+| `AnalyzeRealmModel` | Global SDK |
+| `GenericTransactionRealmModel` | Global financiero |
+| `DashboardRealmAccountModel` | Global de dashboard y pagos |
+| `TransactionParametersRealmModel` | Global de pagos |
+| `TransactionFlowEntity` | Global de pagos |
+| `RecentTransactionEntity` | Global histórico financiero |
+| `ProductSQLiteModel` | Global, parcialmente dual con Realm |
+| `RemittanceClaim*` | Exclusivo claim |
+
+## 9. Matriz de impacto sobre otros módulos
+
+| Modelo/componente | Operación remesa | Otros consumidores confirmados | Tipo | Lectura/Escritura | SQLite alternativo | Impacto |
+|---|---|---|---|---|---|---|
+| `RemittanceHistoryRealmModel` | Histórico | Solo búsquedas de remesas confirmadas | Directa | Read/write/update | No confirmado | Impacto limitado al histórico de remesas |
+| `RemittanceRetryInputRealmModel` | Retry | Retry modular únicamente confirmado | Directa | Read/write/delete | No confirmado | Riesgo limitado |
+| `RemittanceTransactionDataRealmModel` | Payment duplicado | Solo remesas confirmado | Directa | Read/write/delete | No confirmado | Riesgo limitado |
+| `NewTransactionInternalRealmModel` | Payment y retry | Pagos express, QR, retiros, transferencias, remesas legacy | Directa/indirecta | Read/write/delete | No confirmado | Alto |
+| `AnalyzeRealmModel` | Payment/retry | Autenticación, RSA, pagos, QR, cash code, beneficiaries | Directa/indirecta | Read/write/delete | No confirmado | Alto |
+| `AnalyzeEntity` | Cleanup de flujos | Muchos flujos de pago y onboarding | Indirecta | Read/delete | No confirmado | Alto |
+| `DashboardRealmAccountModel` | Cuenta destino | Dashboard, split, quick balance, express, transferencias | Indirecta | Read/write/update | Sí para productos via SQLite | Alto |
+| `TransactionParametersRealmModel` | Duplicados/analyze | Loan V2, credit card withdrawal V2 y otros providers | Indirecta | Read/write/delete | No confirmado | Alto |
+| `TransactionFlowEntity` | Estado siguiente acción | Todos los flujos que usan `TransactionInteractorProvider` | Indirecta | Read/write/delete | No confirmado | Alto |
+| `RecentTransactionEntity` | Duplicados | Históricos y todos los pagos que duplican | Indirecta | Read/write/delete | No confirmado | Alto |
+| `RiskManagementRepository` | Analyze | Risk/RSA global | Indirecta | Remote + Realm | No confirmado | Alto |
+| `RSA2FactorProvider` | OTP/biometría/facial | Pagos, retiros, préstamos y otros V2 | Indirecta | Realm + remote | No confirmado | Alto |
+
+## 10. Dependencias de TransactionInteractorProvider
+
+Archivo:
+- BPDCoreLibrary/Modules/Transactions/TransactionInteractorProvider.swift
+
+### Protocolos e implementaciones
+
+Dependencias internas:
+- `TransactionsPaymentRepositoryProtocol`.
+- `RSA2FactorProviderProtocol`.
+- `ProductRepositoryProtocol`.
+- `MulticurrencyRepositoryProtocol`.
+- `TransactionsValidator`.
+
+Implementaciones por defecto:
+- `TransactionsPaymentRepository`.
+- `RSA2FactorProvider`.
+- `ProductRepository`.
+- `MulticurrencyRepository`.
+- `TransactionsValidator`.
+
+### Operaciones relevantes
+
+- `saveTransactionParameters`.
+- `getTransactionParameters`.
+- `setNextPaymentAction`.
+- `getLastPaymentAction`.
+- `clearTransactionData`.
+- `checkingForDuplicatedTransaction`.
+- `analyze`.
+- `analyzeBiometric`.
+- `validateTokenAuthentication`.
+- `validateBiometricAuthentication`.
+- `validateAutentikarFacialAuthentication`.
+- `processExpressPayment`.
+- `saveOrchestratorRequestModel`.
+- `saveRecentTransaction`.
+
+### Uso por RemittancePaymentInteractor
+
+El módulo legacy no usa el provider directamente. Usa:
+- `TransactionsPaymentRepository`.
+- `RiskManagementRepository`.
+- `ProductRepository`.
+
+Comparado con Retry:
+- Retry usa `RSA2FactorProvider` directamente.
+- No usa `TransactionInteractorProvider`.
+- Usa `RiskManagementRepository` indirectamente vía RSA.
+
+### Persistencia por operación
+
+| Operación | Persistencia real |
+|---|---|
+| Validación | Memoria y parámetros |
+| Account lookup | Realm o SQLite según Product flow |
+| Duplicate | Realm: `RecentTransactionEntity` y estado financiero |
+| Analyze | Realm: `AnalyzeRealmModel` |
+| OTP | Realm: datos de Analyze |
+| Biométrica | Realm: datos de Analyze |
+| Facial | Realm: datos de Analyze y ticket |
+| Payment orchestrator | Realm: `PaymentTransactionRealmModel` |
+| Remittance internal | Realm: `NewTransactionInternalRealmModel` |
+| Temporary remittance | Realm: `RemittanceTransactionDataRealmModel` |
+| Retry input | Realm: `RemittanceRetryInputRealmModel` |
+| Cleanup | Realm |
+
+### Modernos equivalentes
+
+- Los nuevos módulos V2 usan `TransactionInteractorProvider`.
+- El provider conserva dependencias Realm en sus repositories locales.
+- No se confirmó una implementación SQLite completa para el estado transaccional.
+- Las operaciones de productos sí tienen un puente feature flag.
+
+### Feature flags
+
+La selección SQLite de productos/caches compartidos está controlada por `SqlFlow` y el payload:
+- BPDCoreLibrary/Modules/UnleashClient/Data/Model/Remote/UnleashSqlEnabledFlowsPayload.swift
+
+No existe un `SqlFlow` confirmado para:
+- Remittance.
 - Retry.
-- Claim.
-
-Identifica las responsabilidades compartidas entre estas operaciones.
-
-Para cada repository y data source documenta:
-
-- Dependencias directas.
-- Dependencias indirectas relevantes.
-- Uso de Realm.
-- Uso de SQLite.
-- Uso de infraestructura de red.
-- Modelos utilizados.
-- Consumidores externos al módulo.
-
-Determina si existen dependencias de persistencia ocultas detrás de protocolos, managers, providers o servicios compartidos.
-
-## 8. Inventario de dependencias Realm
-
-Realiza un análisis profundo de todas las dependencias Realm relacionadas con RemittancePayment.
-
-Investiga específicamente:
-
-- RemittanceHistoryRealmModel.
-- RemittanceRetryInputRealmModel.
-- RemittanceTransactionDataRealmModel.
-- NewTransactionInternalRealmModel.
-- AnalyzeRealmModel.
-- Cualquier otro modelo Realm utilizado directa o indirectamente por las operaciones de remesas.
-
-No limites la búsqueda a imports de RealmSwift.
-
-Sigue las llamadas y dependencias a través de:
-
-- Repositories.
-- Data Sources.
-- Providers.
-- Managers.
-- Protocolos.
-- Extensiones.
-- Servicios de transacciones.
-- Servicios de autenticación.
-- Servicios de riesgo.
-- Infraestructura compartida.
-
-Identifica las rutas de ejecución que terminan utilizando Realm, aunque el componente inicial no importe RealmSwift.
-
-Diferencia entre una dependencia declarada y una dependencia realmente utilizada durante la ejecución de una operación.
-
-## 9. Análisis individual de modelos Realm
-
-Para cada modelo Realm identificado documenta:
-
-- Ruta de declaración.
-- Propiedades y tipos.
-- Clave primaria.
-- Relaciones.
-- Dependencias.
-- Operaciones de lectura.
-- Operaciones de escritura.
-- Operaciones de actualización.
-- Operaciones de eliminación.
-- Momento de creación.
-- Momento de consulta.
-- Momento de eliminación.
-- Ciclo de vida.
-- Relación con la sesión.
-- Relación con el usuario.
-- Relación con una transacción específica.
-- Si representa caché.
-- Si representa estado temporal.
-- Si contiene información recuperable desde el backend.
-- Si contiene información necesaria para continuar una operación.
-- Si existen equivalentes SQLite.
-- Si existen modelos públicos independientes de Realm.
-
-Identifica todos los consumidores dentro y fuera de RemittancePayment.
-
-No asumas que un modelo pertenece exclusivamente a remesas por su nombre.
-
-Confirma su alcance mediante búsquedas de referencias y usos reales.
-
-## 10. Matriz de impacto sobre otros módulos
-
-Para cada dependencia Realm relacionada con remesas genera una matriz que incluya:
-
-- Modelo o componente.
-- Ruta.
-- Operación de remesas que lo utiliza.
-- Otros módulos consumidores.
-- Métodos utilizados.
-- Tipo de dependencia: directa o indirecta.
-- Operaciones de lectura y escritura.
-- Existencia de una alternativa SQLite.
-- Existencia de un contrato independiente de Realm.
-- Alcance confirmado.
-- Posible impacto de modificar el componente.
-- Evidencia encontrada.
-
-Identifica especialmente los componentes cuya modificación podría afectar:
-
-- Otros tipos de pagos.
-- Transferencias.
-- Retiros.
-- Préstamos.
-- Autenticación.
-- Validaciones.
-- Riesgo.
-- Manejo de sesiones.
-- Históricos.
-- Reintentos.
-- Infraestructura de transacciones.
-
-Incluye únicamente los módulos cuya relación pueda confirmarse mediante código.
-
-No propongas modificaciones ni soluciones.
-
-## 11. Dependencias compartidas de transacciones
-
-Investiga exhaustivamente TransactionInteractorProvider y los componentes que utiliza.
-
-Extrae:
-
-- Protocolos.
-- Implementaciones.
-- Métodos.
-- Inicializadores.
-- Modelos.
-- Dependencias.
-- Consumidores.
-
-Compara las operaciones disponibles con las responsabilidades actuales de RemittancePaymentInteractor y RemittanceRetryInteractor.
-
-Investiga las funcionalidades relacionadas con:
-
-- Preparación de transacciones.
-- Validaciones.
-- Detección de duplicados.
 - Analyze.
-- Risk.
-- RSA.
-- Token.
-- Biometría.
-- Ejecución de pagos.
-- Confirmaciones.
-- Limpieza de estado temporal.
+- Transaction parameters.
+- Internal transaction.
+- Recent transactions.
 
-Para cada operación identifica si utiliza:
+El enum actual contiene:
+- `dashboard`
+- `accountDetails`
+- `transactionHistorical`
+- `sharesCertificates`
+- `ccdetails`
+- `unknown`
 
-- Realm directamente.
-- Realm indirectamente.
-- SQLite.
-- Memoria.
-- Keychain.
-- UserDefaults.
-- Servicios remotos.
-- Otra infraestructura.
+## 11. Infraestructura SQLite existente
 
-Determina si existen implementaciones modernas equivalentes que no dependan de Realm.
+### SQLiteManager
 
-Identifica si la selección de persistencia está controlada por feature flags, configuración, protocolos o estrategias existentes.
+Archivo:
+- BPDCoreLibrary/Modules/Core/Managers/SQLiteManager.swift
 
-No determines si TransactionInteractorProvider debe reutilizarse, sustituirse o modificarse.
-
-## 12. Infraestructura SQLite existente
-
-Profundiza en las implementaciones de:
-
-- SQLiteManager.swift.
-- SQLiteMigrationManager.swift.
-- SQLMigrationHelper.swift.
-- SharesCertificatesSQLiteModel.swift.
-- DebitCardDetailsSQLiteModel.swift.
-- TerritorialCatalogSQLiteModel.swift.
-- SQLiteTableConstants.
-- StorageProvider.
-
-Sigue sus dependencias relevantes.
-
-Identifica:
-
-- Protocolos de persistencia.
-- Modelos base.
-- Registro de tablas.
-- Creación de tablas.
-- Convenciones de nombres.
-- Claves primarias.
-- Índices.
-- Restricciones.
-- Upserts.
-- Consultas.
-- Eliminaciones.
+Responsabilidades:
+- Ubicación: Application Support.
+- Archivo: `corelib.sqlite`.
+- Creación automática de tablas.
+- Upsert replace.
+- Upsert con conflictos.
+- Fetch all/where/first.
+- Deletes.
 - Transacciones.
-- Manejo de errores.
-- Control de versiones.
-- Feature flags.
-- Gestión de sesiones.
-- Limpieza de información.
-- Separación de datos por usuario.
+- Manejo de errores SQLite.
 
-Documenta cómo los módulos modernos incorporan nuevos modelos SQLite sin afectar los modelos existentes.
+Protocolos:
+- `SQLiteCreatable`.
+- `SQLiteReplaceUpsertable`.
+- `SQLiteConflictable`.
+- `SQLiteFetchable`.
+- `SQLiteMigratable`.
+- `SQLiteManagerProtocol`.
 
-Identifica qué archivos intervienen en el registro de una nueva tabla o migración.
+### SQLiteMigrationManager
 
-No modifiques ninguno.
+Archivo:
+- BPDCoreLibrary/Modules/Core/Managers/SQLiteMigrationManager.swift
 
-## 13. Migraciones existentes de Realm a SQLite
+Usa `db.userVersion`.
 
-Investiga cómo el SDK ha realizado anteriormente migraciones de Realm a SQLite.
+Migraciones confirmadas:
+- V1: elimina tablas obsoletas de beneficiaries.
+- V2: agrega `entranceTimestamp` a `Products`.
+- V3: agrega `accountId` y `displayName` a préstamos.
 
-Identifica casos reales y documenta:
+No contiene migraciones exclusivas de remesas.
 
-- Modelo Realm original.
-- Modelo SQLite correspondiente.
-- Ubicación de ambos.
-- Mapeo entre modelos.
-- Registro de la migración.
-- Condiciones de ejecución.
-- Control de versiones.
-- Prevención de duplicados.
-- Manejo de fallos.
-- Reejecución.
-- Conservación o eliminación de registros Realm.
-- Compatibilidad con módulos que todavía utilizan Realm.
+### SQLMigrationHelper
 
-Diferencia claramente entre:
+Archivo:
+- BPDCoreLibrary/Data/SQLMigrationHelper.swift
 
-1. Creación de una tabla SQLite nueva.
-2. Migración del esquema SQLite.
-3. Migración de registros existentes desde Realm.
-4. Reconstrucción de información desde el backend.
-5. Coexistencia de implementaciones Realm y SQLite.
+Migra actualmente:
+- `ProductSQLiteModel`
+- `ProductDetailsSQLiteModel`
+- `SharesCertificatesSQLiteModel`
 
-Identifica cómo se garantiza que una migración específica no afecte a otros módulos.
+Características:
+- Usa un array de tablas ya migradas guardado en UserDefaults.
+- No elimina automáticamente datos Realm.
+- Registra éxito/fallo por modelo.
+- Reintenta los modelos no registrados.
 
-Si esa garantía no existe o no puede confirmarse, documéntalo.
+### SQLiteTableConstants
 
-No diseñes una migración para RemittancePaymentV2.
+Archivo:
+- BPDCoreLibrary/Managers/Utils/ManagerConstant.swift
 
-## 14. Equivalentes SQLite existentes
+Incluye tablas para:
+- Beneficiarios.
+- Business dashboard.
+- Productos.
+- Shares.
+- Territorial catalog.
+- Debit card details.
+- Préstamos.
+- Change alias.
+- Transferencias internacionales.
 
-Busca si los modelos Realm utilizados por las operaciones de remesas ya poseen equivalentes SQLite dentro del SDK.
+No incluye tablas Remittance.
 
-Para cada equivalencia encontrada documenta:
+### StorageProvider
 
-- Nombre del modelo Realm.
-- Nombre del modelo SQLite.
-- Ruta.
-- Propiedades equivalentes.
-- Diferencias.
-- Consumidores.
-- Contratos.
-- Mecanismos de conversión.
-- Operaciones soportadas.
-- Dependencias.
-- Estado de implementación.
+Archivo:
+- BPDCoreLibrary/Managers/Storage/StorageProvider.swift
 
-Identifica si existen componentes de persistencia compartidos que permiten trabajar con SQLite sin depender directamente de Realm.
+Selecciona entre Realm y SQLite mediante feature flags.
 
-No crees equivalencias nuevas.
+Patrón:
 
-## 15. Estado temporal de las operaciones financieras
+```swift
+fetchFromCache(
+    flow: .dashboard,
+    fromRealm: { ... },
+    fromSql: { ... }
+)
+```
 
-Investiga específicamente cómo las operaciones de remesas conservan información entre las diferentes etapas de una transacción.
+Si el payload no existe:
+- Default a Realm.
 
-Documenta:
+Si el flow está habilitado:
+- SQLite.
 
-- Qué información se conserva.
-- Dónde se conserva.
-- Durante cuánto tiempo.
-- Qué componentes la consumen.
-- Si debe sobrevivir al cierre de la aplicación.
-- Si debe sobrevivir a una interrupción del flujo.
-- Si se elimina al cerrar sesión.
-- Si se elimina al finalizar la transacción.
-- Si se conserva ante errores.
-- Si se utiliza durante un retry.
-- Si se comparte con otras operaciones financieras.
+Si el flow no está habilitado:
+- Realm.
 
-Identifica qué comportamiento está confirmado mediante código y qué comportamiento depende de contratos externos no disponibles.
+No existe actualmente un flow Remittance en `SqlFlow`.
 
-No determines todavía si esta información debe mantenerse en memoria o SQLite.
+## 12. Migraciones anteriores de Realm a SQLite
 
-## 16. Convenciones de coexistencia V2
+### Casos reales confirmados
 
-Busca módulos modernos que coexistan con versiones anteriores dentro del SDK.
+#### Products
 
-Investiga cómo resuelven los nombres de:
+Original Realm:
+- `DashboardRealmAccountModel`.
 
-- Use Cases.
-- Repositories.
-- Protocolos.
-- Data Sources.
-- Modelos públicos.
-- Modelos locales.
-- Modelos remotos.
-- Modelos SQLite.
+SQLite:
+- `ProductSQLiteModel`.
 
-Determina cuándo utilizan el sufijo V2 y cuándo reutilizan tipos existentes.
+Ubicación SQLite:
+- BPDCoreLibrary/Modules/Dashboard/Products/Data/Model/Local/ProductSQLiteModel.swift
 
-Identifica ejemplos donde una implementación moderna utiliza SQLite mientras una implementación anterior continúa utilizando Realm.
+Características:
+- Coexiste el acceso de Realm y SQLite.
+- La selección se realiza con `StorageProvider`.
+- `SQLMigrationHelper` copia registros Realm.
+- El modelo también usa `SQLiteMigratable`.
 
-Incluye rutas y evidencia real.
+#### ProductDetails
 
-## 17. Configuración de Swift
+Original Realm:
+- Modelo Realm asociado.
 
-Confirma, en la medida de lo posible:
+SQLite:
+- `ProductDetailsSQLiteModel`.
 
-- Versión efectiva del compilador.
-- Versión de Xcode.
-- Modo de lenguaje Swift.
-- Compatibilidad con typed throws.
-- Strict Concurrency.
-- Deployment target.
+Migración:
+- Incluida en `SQLMigrationHelper`.
+- Registro por tableName en UserDefaults.
 
-Diferencia la configuración declarada en el podspec de la configuración efectiva de compilación.
+#### SharesCertificates
 
-## 18. Entregable
+Original Realm:
+- `SharesCertificatesRealmModel`.
 
-Devuelve un informe Markdown directamente en el chat con las siguientes secciones:
+SQLite:
+- `SharesCertificatesSQLiteModel`.
 
-1. Árbol completo de RemittancePayment.
-2. Inventario de archivos y responsabilidades.
-3. Inventario de modelos.
-4. Contratos públicos.
-5. Repositories y Data Sources.
-6. Dependencias directas e indirectas de Realm.
-7. Análisis individual de modelos Realm.
-8. Clasificación de componentes exclusivos y compartidos.
-9. Matriz de impacto sobre otros módulos.
-10. Dependencias de TransactionInteractorProvider.
-11. Infraestructura SQLite existente.
-12. Migraciones anteriores de Realm a SQLite.
-13. Equivalentes SQLite existentes.
-14. Ciclo de vida del estado temporal de transacciones.
-15. Convenciones de coexistencia V2.
-16. Configuración efectiva de Swift.
-17. Hallazgos y limitaciones de la investigación.
+Implementación:
+- BPDCoreLibrary/Modules/Dashboard/Shares/Data/DataSources/SharesCertificatesLocalDataSource.swift
 
-Incluye rutas reales, firmas existentes, árboles de directorios y fragmentos pequeños de código cuando sean necesarios.
+Características:
+- Guarda simultáneamente en SQLite y Realm.
+- Lee según feature flag `sharesCertificates`.
+- Incluida en `SQLMigrationHelper`.
 
-Diferencia los hechos confirmados, las inferencias y la información que no pudo verificarse.
+#### TerritorialCatalog
 
-No incluyas credenciales, tokens, datos financieros sensibles ni información confidencial innecesaria.
+Modelo nuevo SQLite sin migración de registros existente del módulo:
+- `TerritorialCatalogSQLiteModel`.
+- No depende de Realm.
 
-## 19. Instrucción final
+#### DebitCardDetails
 
-El propósito de esta investigación es permitir que otro arquitecto pueda diseñar RemittancePaymentV2 sin depender de Realm y sin afectar los módulos que todavía utilizan esa tecnología.
+SQLite nuevo:
+- `DebitCardDetailsSQLiteModel`.
+- No usa migración Realm general confirmada.
 
-Necesitamos comprender los límites reales de las dependencias antes de definir la arquitectura.
+### Garantías observadas
 
-No generes una propuesta arquitectónica.
+- Las migraciones se registran por tableName.
+- Los modelos ya migrados no se reprocesan.
+- Los flujos pueden mantener el fallback Realm.
+- Los modelos Realm no se eliminan automáticamente.
+- No existe una garantía global que asegure migración selectiva para todos los módulos.
+- SQLite solo se usa si el flow correspondiente está habilitado.
 
-No generes código nuevo.
+## 13. Equivalentes SQLite existentes
 
-No generes un plan de implementación.
+No se encontraron equivalentes SQLite directos para:
+- `RemittanceHistoryRealmModel`.
+- `RemittanceRetryInputRealmModel`.
+- `RemittanceTransactionDataRealmModel`.
+- `NewTransactionInternalRealmModel`.
+- `AnalyzeRealmModel`.
+- `TransactionParametersRealmModel`.
+- `TransactionFlowEntity`.
+- `RecentTransactionEntity`.
 
-No crees archivos.
+Sí existe infraestructura de cuenta compartida:
+- Realm: `DashboardRealmAccountModel`.
+- SQLite: `ProductSQLiteModel`.
 
-No modifiques el SDK.
+Pero en el flujo actual de remesas:
+- `RemittancePaymentLocalDataSource.getDashboardAccount` consulta directamente Realm.
+- No usa `StorageProvider`.
+- Por lo tanto, aunque los productos pueden servir desde SQLite, RemittancePayment no consume ese bridge.
 
-Investiga y documenta exclusivamente el estado actual del código.
+## 14. Ciclo de vida del estado temporal de transacciones
+
+### Datos temporales de remittance duplicado
+
+Modelo:
+- `RemittanceTransactionDataRealmModel`.
+
+Creación:
+- Cuando se detecta duplicado y no se continúa el pago.
+
+Consulta:
+- `proceedWithPayment`.
+
+Contenido:
+- Request completo de la transacción.
+
+Eliminación:
+- `RemittancePaymentLocalDataSource.clearTransactionData`.
+- También se elimina desde `TransactionsPaymentLocalDataSource.clearTransactionData`.
+
+Persistencia confirmada:
+- No hay evidencia de persistencia adicional.
+- Realm es el único mecanismo confirmado.
+
+### Retry
+
+Modelo:
+- `RemittanceRetryInputRealmModel`.
+
+Creación:
+- Antes de retornar un challenge desde Analyze.
+
+Consulta:
+- Después de OTP o biometría.
+
+Eliminación:
+- Ante éxito.
+- Ante error.
+- Limpieza explícita desde el repository.
+
+### Analyze
+
+Modelo:
+- `AnalyzeRealmModel`.
+
+Creación:
+- Después de recibir una respuesta válida de Analyze.
+
+Consulta:
+- OTP.
+- Biometría.
+- Facial.
+
+Eliminación:
+- Logout.
+- Limpieza de pagos.
+- Limpieza específica de remesa.
+- Limpieza de retry.
+
+### Internal transaction
+
+Modelo:
+- `NewTransactionInternalRealmModel`.
+
+Creación:
+- Cuando se guarda el resultado de Analyze.
+
+Consulta:
+- Cuando se reconstruye el request remoto de remesa.
+
+Eliminación:
+- Después del pago.
+- Durante logout.
+- Durante limpieza compartida de transacciones.
+
+### Comportamientos no confirmados
+
+No se pudo confirmar mediante código:
+- Persistencia garantizada durante reinicio de aplicación.
+- Migración o restauración del estado tras reinstalación.
+- Separación estricta por usuario.
+- TTL específico para estos modelos.
+- Eliminación garantizada si el proceso termina inesperadamente.
+
+Sí existe evidencia de que algunos flujos eliminan el estado durante logout o finalización.
+
+## 15. Convenciones de coexistencia V2
+
+### LoanPayment
+
+Coexisten:
+- BPDCoreLibrary/Modules/Transactions/LoanPayment/Domain/UseCase/LoanPaymentUseCase.swift
+- BPDCoreLibrary/Modules/Transactions/LoanPaymentV2/Domain/UseCase/LoanPaymentUseCaseV2.swift
+
+Diferencias:
+- La versión legacy mantiene Presenter/Interactor.
+- V2 usa struct, repository interno y async/await.
+- El input legacy está marcado deprecated.
+- V2 usa `LoanPaymentUseCaseV2`.
+
+No implica que ya haya eliminado Realm:
+- V2 usa `TransactionInteractorProvider`.
+- Ese provider actualmente conserva transacciones y análisis en Realm.
+
+### WithdrawalCreditCard
+
+Coexisten versiones legacy y V2.
+
+V2:
+- `CreditCardWithrawalUseCase`
+- `CreditCardWithdrawalRepository`
+- async/await
+- `TransactionInteractorProvider`.
+
+La persistencia transaccional todavía sigue el provider compartido basado en Realm.
+
+### SharesCertificates
+
+Ejemplo con coexistencia real de persistencia:
+- Realm: `SharesCertificatesRealmModel`.
+- SQLite: `SharesCertificatesSQLiteModel`.
+- El data source escribe ambos y lee mediante `StorageProvider`.
+
+### Loan SQLite
+
+Los módulos de préstamos tienen modelos SQLite:
+- `LoanSQLiteModel`.
+- `ClosedLoanSQLiteModel`.
+
+Esto es evidencia de coexistencia interna, pero no implica migración del estado temporal de pago.
+
+### Convención V2 observada
+
+- El sufijo V2 aparece en carpetas, Use Cases y Repository.
+- Los tipos públicos del modelo usan `InputModel` o `OutputModel`.
+- Los módulos V2 todavía reutilizan componentes compartidos legacy.
+- No existe una convención uniforme de SQLite en todos los módulos V2.
+
+## 16. Configuración efectiva de Swift
+
+### Declarado
+
+- `BPDCoreLibrary.podspec` declara `swift_version = 5.8.0`.
+- iOS deployment target: 16.0.
+
+### Configuración efectiva del proyecto
+
+- Varias configuraciones usan `SWIFT_VERSION = 5.0`.
+- Se encontraron referencias a typed throws:
+  - `throws(BPDError)`.
+- Estas APIs indican que el código utiliza características posteriores al modo Swift 5 básico.
+
+### No confirmado
+
+- Versión exacta de Xcode instalada.
+- Configuración efectiva de Strict Concurrency.
+- Build setting `SWIFT_STRICT_CONCURRENCY`.
+- Diferencia exacta entre herramienta Swift del entorno y modo de lenguaje del target.
+- Si todos los targets usan 5.0 o si el podspec solo define el descriptor del package.
+
+### Evidencia de Concurrency
+
+Sí existen:
+- `async`.
+- `async throws`.
+- `throws(BPDError)`.
+- `@MainActor`.
+- `TaskLocal`.
+- `Sendable`.
+- `@unchecked Sendable`.
+- `AsyncStream`.
+
+No existe evidencia suficiente para afirmar strict concurrency completo.
+
+## 17. Hallazgos y limitaciones
+
+### Hallazgos principales
+
+- RemittancePayment no tiene dependencias SQLite propias.
+- Los tres modelos exclusivos localizados en su módulo son Realm.
+- Payment depende indirectamente de múltiples modelos Realm globales.
+- Retry depende indirectamente de `AnalyzeRealmModel` y de un input propio Realm.
+- El historical usa Realm como caché.
+- Claim no usa persistencia local.
+- `TransactionInteractorProvider` es una dependencia compartida que actualmente accede a Realm.
+- `RSA2FactorProvider` accede a `AnalyzeRealmModel` para OTP, biometría y facial.
+- `RemittancePaymentLocalDataSource` obtiene cuentas directamente de `DashboardRealmAccountModel`.
+- No existe un `SqlFlow` Remittance en la configuración actual.
+
+### Riesgos de límite
+
+- Modificar `NewTransactionInternalRealmModel` puede afectar pagos, transferencias y retiros.
+- Modificar `AnalyzeRealmModel` puede afectar autenticación y pagos de toda la app.
+- Modificar `TransactionFlowEntity` puede afectar la continuación de otros flujos.
+- Modificar el cleanup compartido puede borrar información usada por otros módulos.
+- Modificar `DashboardRealmAccountModel` puede afectar dashboard y pagos.
+
+### Información no confirmada
+
+- No se encontró un equivalente SQLite para ningún modelo exclusivo de remesas.
+- No se confirmó la persistencia después de reinicio de app.
+- No se confirmó separación completa por usuario.
+- No se encontró TTL específico para los modelos temporales.
+- No se encontró migración automática de estos modelos.
+- No se confirmó si el SDK mantiene una garantía de integridad si el proceso termina antes del cleanup.
+- No se encontró una versión moderna de riesgo/RSA totalmente independiente de Realm.
+- No se confirmó una versión exacta de Xcode.
+- No se encontró configuración explícita de Strict Concurrency.
+- No se encontró una tabla SQLite registrada para remesas.
+- No se confirmó que todos los módulos Legacy continúen usando las mismas implementaciones en producción.
