@@ -1,1004 +1,495 @@
-# Informe de arquitectura interna del SDK
+# Segunda investigación arquitectónica — RemittancePayment y delimitación de dependencias Realm
 
-## 1. Contexto tecnológico del SDK
+## 1. Objetivo
 
-- Plataforma: iOS.
-- Deployment target: iOS 16.0.
-- Versión Swift: el podspec declara Swift 5.8.0, mientras que varias configuraciones del proyecto usan `SWIFT_VERSION = 5.0`.
-  - BPDCoreLibrary.podspec
-  - BPDCoreLibrary.xcodeproj/project.pbxproj
-- Distribución: CocoaPods/XCFramework.
-- Subsistemas principales:
-  - Framework vendorizado `BPDCoreLibrary.xcframework`.
-  - Subsistema vendorizado `RSAMobileCollectionSDK.xcframework`.
-  - Dependencias externas: Dynatrace, PinkButton y RealmSwift.
-- Persistencia:
-  - RealmSwift 10.54.6.
-  - SQLite.swift.
-- Concurrencia:
-  - async/await.
-  - Continuaciones desde Combine.
-  - `AsyncStream`.
-  - `@MainActor`.
-  - `Task`.
-  - `TaskLocal`.
-  - `Sendable`.
-- Telemetría: Dynatrace.
-- Feature flags: Unleash.
-- Biblioteca de red: infraestructura interna basada en `NetworkManager`, `NetworkProvider`, Combine y async/await.
+Continúa la investigación arquitectónica anterior del SDK.
 
-El paquete de distribución, en lugar de estar dividido en SPM o CocoaPods subspec arquitectónicos, se entrega como un único XCFramework podado. Véase `BPDCoreLibrary.podspec`.
+Necesito recopilar información técnica adicional para definir posteriormente la distribución definitiva de carpetas, nombres de archivos, responsabilidades y límites arquitectónicos del nuevo módulo RemittancePaymentV2.
 
-## 2. Arquitectura general
+Esta investigación debe prestar especial atención a las dependencias directas e indirectas de Realm, su relación con las operaciones de remesas y su utilización por otros módulos del SDK.
 
-El SDK combina:
+Tu responsabilidad sigue siendo exclusivamente investigar y documentar el código existente.
 
-- Separación física parcial: targets de Xcode y XCFramework generado.
-- Separación lógica dominante: carpetas `Modules`, `Features`, `Managers`, `Data`, `Base` y `Request`.
-- Dos familias coexistentes:
-  - Arquitectura VIP heredada: `Presenter + Interactor + Coordinator + Provider/Interactor`.
-  - Arquitectura modular moderna: `UseCase + Repository + DataSource + DTO/Model + SQLite/Realm`.
+## 2. Contexto obligatorio de la futura migración
 
-Las capas utilizadas por nombre real son principalmente:
+Realm es una tecnología que el equipo está retirando progresivamente del SDK. Está prevista una migración general hacia SQLite para finales de año.
 
-| Capa conceptual | Nombre real en el repositorio | Ejemplos |
-|---|---|---|
-| Dominio | `Domain` | Use Cases, Interactors, Presenters, Coordinators |
-| Datos | `Data` | Repositories, DataSources, Models |
-| Infraestructura | `Managers`, `Modules/Core`, `Base` | Red, almacenamiento, SQLite, Dynatrace |
-| Presentación | Externa al SDK y, en parte, Presenters internos legacy | Delegados públicos |
+RemittancePaymentV2 forma parte de esta evolución, pero su alcance no corresponde a una migración global de todo el SDK.
 
-### Targets
+Los requerimientos establecidos son:
 
-- `BPDCoreLibrary`.
-- `BPDCoreLibraryTests`.
-- Target agregado `CreateCLXCFramework`.
+- RemittancePaymentV2 no debe depender funcionalmente de Realm.
+- Se migrarán a SQLite los modelos y componentes de persistencia exclusivos de remesas que sean necesarios.
+- También deberán identificarse las dependencias Realm que afecten directa o indirectamente las operaciones de remesas.
+- Los componentes compartidos con otros módulos deberán analizarse cuidadosamente para evitar modificaciones que afecten a sus consumidores.
+- Los módulos que todavía utilizan Realm deben continuar funcionando.
+- La carpeta original RemittancePayment y todos sus archivos deben permanecer intactos.
+- La infraestructura SQLite existente debe reutilizarse cuando corresponda.
+- No se realizará una migración global de Realm.
+- No se eliminarán modelos Realm utilizados por otros módulos.
+- No se modificarán contratos públicos existentes de otros módulos.
+- No se introducirán duplicaciones o abstracciones innecesarias.
 
-Definidos en `BPDCoreLibrary.xcodeproj/project.pbxproj`.
+Estos requerimientos deben orientar la investigación, pero no constituyen autorización para implementar cambios.
 
-No se encontraron targets físicos separados por módulo. Los módulos modernos siguen siendo partes del mismo framework.
+## 3. Restricciones
 
-## 3. Árbol representativo del SDK
+Trabaja exclusivamente en modo lectura.
 
-```text
-BPDCoreLibrary/
-├── BPDCoreSdk.swift
-├── AttestationInfo.swift
-├── Base/
-│   └── BaseVIP.swift
-├── Data/
-│   ├── BPDError.swift
-│   ├── DataAccessStrategy.swift
-│   ├── GenericResults.swift
-│   ├── SQLMigrationHelper.swift
-│   └── Realm/
-├── Features/
-│   ├── Remittance/
-│   ├── Login/
-│   ├── Dashboard/
-│   └── ...
-├── Managers/
-│   ├── Network/
-│   ├── Realm/
-│   ├── Storage/
-│   ├── Transactions/
-│   ├── Authentication/
-│   └── ...
-├── Modules/
-│   ├── Core/
-│   ├── Transactions/
-│   ├── TerritorialDivision/
-│   ├── Dashboard/
-│   ├── Loans/
-│   └── ...
-├── Request/
-└── UserCases/
-```
+- No modifiques archivos.
+- No crees archivos ni carpetas.
+- No generes implementaciones.
+- No diseñes RemittancePaymentV2.
+- No propongas nuevos nombres de archivos.
+- No ejecutes migraciones.
+- No modifiques modelos Realm.
+- No modifiques SQLiteManager.
+- No modifiques SQLiteMigrationManager.
+- No modifiques SQLMigrationHelper.
+- No modifiques componentes compartidos.
+- No modifiques configuraciones.
+- No realices commits.
+- No tomes decisiones de implementación.
 
-## 4. Árboles de módulos de referencia
+Devuelve toda la información directamente en el chat mediante Markdown.
 
-### 4.1 CreditCardWithrawalUseCase
+## 4. Árbol completo de RemittancePayment
 
-```text
-Modules/Transactions/WithdrawalCreditCardV2/
-├── Data/
-│   └── Repository/
-│       └── CreditCardWithdrawalRepository.swift
-└── Domain/
-    └── UseCase/
-        └── CreditCardWithrawalUseCase.swift
-```
+Devuelve el árbol completo y expandido de:
 
-La ortografía real es `Withrawal` con una sola `a` después de `Withr`.
-
-Tipos principales:
-
-- `CreditCardWithrawalUseCase`
-- `CreditCardWithdrawalRepositoryProtocol`
-- `CreditCardWithdrawalRepository`
-- `CreditCardTransactionConfig`
-
-Punto de entrada:
-
-- `BPDCoreLibrary/Modules/Transactions/WithdrawalCreditCardV2/Domain/UseCase/CreditCardWithrawalUseCase.swift`
-
-Repositorio:
-
-- `BPDCoreLibrary/Modules/Transactions/WithdrawalCreditCardV2/Data/Repository/CreditCardWithdrawalRepository.swift`
-
-### 4.2 LoanPaymentV2
-
-```text
-Modules/Transactions/LoanPaymentV2/
-├── Data/
-│   ├── Model/
-│   │   └── Public/
-│   │       └── LoanPaymentInputModel.swift
-│   └── Repository/
-│       └── LoanPaymentRepositoryV2.swift
-└── Domain/
-    └── UseCase/
-        └── LoanPaymentUseCaseV2.swift
-```
-
-Tipos principales:
-
-- `LoanPaymentUseCaseV2`
-- `LoanPaymentRepositoryV2Protocol`
-- `LoanPaymentRepositoryV2`
-- `LoanPaymentInputModel`
-- `LoanPaymentTransactionConfig`
-
-Punto de entrada:
-
-- `BPDCoreLibrary/Modules/Transactions/LoanPaymentV2/Domain/UseCase/LoanPaymentUseCaseV2.swift`
-
-Repositorio:
-
-- `BPDCoreLibrary/Modules/Transactions/LoanPaymentV2/Data/Repository/LoanPaymentRepositoryV2.swift`
-
-### 4.3 TerritorialDivisionUseCase
-
-```text
-Modules/TerritorialDivision/
-├── Data/
-│   ├── DataSource/
-│   │   ├── TerritorialDivisionLocalDataSource.swift
-│   │   └── TerritorialDivisionRemoteDataSource.swift
-│   ├── Model/
-│   │   ├── Local/
-│   │   │   └── TerritorialCatalogSQLiteModel.swift
-│   │   ├── Remote/
-│   │   │   ├── MunicipalityCatalogResponseModel.swift
-│   │   │   └── ProvincesCatalogResponseModel.swift
-│   │   └── Output/
-│   │       └── TerritorialCatalogOutputModel.swift
-│   └── Repository/
-│       └── TerritorialDivisionRepository.swift
-└── Domain/
-    └── UseCase/
-        └── TerritorialDivisionUseCase.swift
-```
-
-Punto de entrada:
-
-- `BPDCoreLibrary/Modules/TerritorialDivision/Domain/UseCase/TerritorialDivisionUseCase.swift`
-
-Repositorio:
-
-- `BPDCoreLibrary/Modules/TerritorialDivision/Data/Repository/TerritorialDivisionRepository.swift`
-
-### 4.4 RemittancePayment
-
-```text
 Modules/Transactions/RemittancePayment/
-├── Data/
-│   ├── Datasource/
-│   │   ├── Payment/
-│   │   │   ├── RemittancePaymentLocalDataSource.swift
-│   │   │   └── RemittancePaymentRemoteDataSource.swift
-│   │   ├── RemittanceClaim/
-│   │   │   └── RemittanceClaimRemoteDataSource.swift
-│   │   └── Retry/
-│   │       ├── RemittanceRetryLocalDataSource.swift
-│   │       └── RemittanceRetryRemoteDataSource.swift
-│   ├── Model/
-│   │   ├── Local/
-│   │   ├── Public/
-│   │   ├── Remote/
-│   │   ├── RemittanceHistory.swift
-│   │   └── RemittanceTransactionData.swift
-│   └── Repository/
-│       ├── RemittanceClaim/
-│       │   └── RemittanceClaimRepository.swift
-│       ├── RemittancePaymentRepository.swift
-│       └── RemittanceRetryRepository.swift
-└── Domain/
-    ├── Coordinator/
-    │   ├── RemittancePaymentCoordinator.swift
-    │   └── RemittanceRetryCoordinator.swift
-    ├── Interactor/
-    ├── Presenter/
-    └── UseCase/
-```
 
-## 5. Inventario de RemittancePayment
+En la investigación anterior quedaron carpetas sin expandir:
 
-### Entry points y Use Cases
+- Data/Model/Local.
+- Data/Model/Public.
+- Data/Model/Remote.
+- Domain/Interactor.
+- Domain/Presenter.
+- Domain/UseCase.
 
-- `RemittancePaymentUseCase`
-  - `preparePayment`
-  - `remittancePrepare`
-  - `getRemittance`
-  - `getCategoryList`
-  - `getCategoryListDetail`
-  - `payment`
-  - `proceedWithPayment`
-  - `BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittancePaymentUseCase.swift`
-- `RemittanceHistoricalUseCase`
-  - `getRemittanceHistorical`
-  - `BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittanceHistoricalUseCase.swift`
-- `RemittanceRetryUseCase`
-  - `retryRemittance`
-  - `callTokenNotifyRemittanceRetry`
-  - `callBiometricNotifyRemittanceRetry`
-  - `BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittanceRetryUseCase.swift`
-- `RemittanceClaimUseCase`
-  - `setRemittanceClaim`
-  - `BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittanceClaimUseCase.swift`
+Necesito conocer todos los nombres reales de archivos y carpetas.
 
-### VIP/Presenters
+Para cada archivo identifica su responsabilidad, tipos declarados, dependencias y consumidores.
 
-- `BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Presenter/RemittancePaymentPresenter.swift`
-- `RemittanceHistoricalPresenter`
-- `RemittanceRetryPresenter`
-- `RemittanceClaimPresenter`
+No omitas archivos pequeños ni extensiones.
 
-### Interactors
+## 5. Inventario completo de modelos
 
-- `RemittancePaymentInteractor`
-- `RemittanceHistoricalInteractor`
-- `RemittanceRetryInteractor`
-- `RemittanceClaimInteractor`
+Para cada modelo utilizado directa o indirectamente por RemittancePayment identifica:
 
-### Repositories
+- Nombre exacto.
+- Ruta relativa.
+- Tipo declarado.
+- Modificador de acceso.
+- Propiedades y tipos.
+- Protocolos implementados.
+- Inicializadores relevantes.
+- Dependencias.
+- Consumidores.
+- Responsabilidad.
+- Clasificación como input, output, request, response, persistencia o estado temporal.
+- Dependencias de Realm, SQLite u otros frameworks.
 
-- `RemittancePaymentRepository`
-- `RemittanceRetryRepository`
-- `RemittanceClaimRepository`
+Clasifica cada modelo según su alcance:
 
-### Data sources
+- Exclusivo de RemittancePayment.
+- Compartido entre operaciones de remesas.
+- Compartido con otros módulos financieros.
+- Compartido globalmente por el SDK.
+- Alcance no confirmado.
 
-- Remittance payment local/remote.
-- Remittance retry local/remote.
-- Remittance claim remote.
+No determines todavía qué nuevos modelos deben crearse.
 
-### Persistencia Realm
+## 6. Use Cases y contratos públicos
 
-El módulo almacena:
+Extrae las firmas completas de los métodos públicos, inicializadores, propiedades y delegados de:
 
-- `RemittanceHistoryRealmModel`.
-- `RemittanceRetryInputRealmModel`.
-- `RemittanceTransactionDataRealmModel`.
-- `NewTransactionInternalRealmModel`.
-- `AnalyzeRealmModel`.
-- Datos temporales de retry y transacción.
+- RemittancePaymentUseCase.
+- RemittanceHistoricalUseCase.
+- RemittanceRetryUseCase.
+- RemittanceClaimUseCase.
 
-La fuente local de pago usa `RealmManager` directamente:
+Relaciona cada operación con los componentes que utiliza actualmente:
 
-- `BPDCoreLibrary/Modules/Transactions/RemittancePayment/Data/Datasource/Payment/RemittancePaymentLocalDataSource.swift`
-
-No se encontró SQLite específico del módulo RemittancePayment.
-
-## 6. Convenciones de nombres
-
-### Carpeta
-
-- `Domain`
-- `Data`
-- `DataSource` o `Datasource`
-- `Repository`
-- `UseCase`
-- `Usecases`
-- `Interactor`
-- `Presenter`
-- `Coordinator`
-- `Model`
-- `Public`
-- `Remote`
-- `Local`
-
-La ortografía `Datasource`/`DataSource`, `UseCase`/`Usecases` no está unificada.
-
-### Archivos y tipos
-
-- Use Case:
-  - `LoanPaymentUseCaseV2`
-  - `CreditCardWithrawalUseCase`
-  - `TerritorialDivisionUseCase`
-- Repository:
-  - `*RepositoryProtocol`
-  - `*Repository`
-  - Ejemplo: `TerritorialDivisionRepositoryProtocol` e `TerritorialDivisionRepository`.
-- Data source:
-  - `*LocalDataSourceProtocol`
-  - `*RemoteDataSourceProtocol`.
-- Input/output:
-  - `*InputModel`
-  - `*OutputModel`
-  - `*RequestModel`
-  - `*ResponseModel`.
-- SQLite:
-  - `*SQLiteModel`.
-- Realm:
-  - `*RealmModel`.
-- Interactor legacy:
-  - `*InteractorInputProtocol`
-  - `*InteractorOutputProtocol`.
-- Coordinadores:
-  - `*Coordinator`.
-
-Los protocolos normalmente están en el mismo archivo que su implementación. Esto ocurre en repositorios modernos y legacy.
-
-El sufijo `Protocol` distingue contratos de implementaciones:
-
-- `TerritorialDivisionRepositoryProtocol`
-- `TerritorialDivisionRepository`
-- `LoanPaymentRepositoryV2Protocol`
-- `LoanPaymentRepositoryV2`
-
-## 7. Arquitectura de tres capas
-
-### Domain
-
-Ejemplos:
-
-- Use Cases modernos.
-- VIP legacy.
-- Interactors.
-- Coordinadores.
-
-Responsabilidades observadas:
-
-- Validar entrada.
-- Orquestar operaciones.
-- Mantener el estado temporal del flujo.
-- Invocar repositorios.
-- Convertir resultados.
-- Integrar autenticación y telemetría.
-
-### Data
-
-Ejemplos:
-
-- Repositories.
-- Remote data sources.
-- Local data sources.
-- Mappers implícitos mediante inicializadores o extensiones.
-- Modelos remotos, locales y públicos.
-
-### Infraestructura compartida
-
-Ubicación real:
-
-- `Modules/Core`
-- `Managers`
-- `Data`
-- `Base`
-
-Incluye:
-
-- Dependency container.
-- Network provider.
-- Realm manager.
-- SQLite manager.
-- Dynatrace.
-- Session manager.
-- Logging.
-- Transaction provider.
-
-La presentación orientada a consumidores vive fuera del SDK, aunque los módulos legacy mantienen Presenters internos para cumplir el patrón VIP.
-
-## 8. Dirección de dependencias
-
-Existen dos direcciones dominantes.
-
-### Arquitectura moderna
-
-```text
-Use Case
-  -> Repository
-      -> RemoteDataSource
-      -> LocalDataSource
-          -> SQLiteManager / RealmManager
-```
-
-Ejemplo territorial:
-
-- El Use Case construye el repository.
-- El repository decide la estrategia.
-- Los data sources realizan red o persistencia.
-- El Use Case expone `AsyncStream`.
-
-### Arquitectura de transacciones moderna compartida
-
-```text
-Use Case
-  -> Repository
-      -> TransactionInteractorProvider
-          -> TransactionsPaymentRepository
-          -> Risk/RSA providers
-          -> ProductRepository
-```
-
-La forma real está en `BPDCoreLibrary/Modules/Transactions/TransactionInteractorProvider.swift`.
-
-### VIP legacy
-
-```text
-Use Case
-  -> Presenter
-      -> Interactor
-          -> Repository/Provider/Manager
-              -> Network/Realm
-```
-
-El ensamblaje usa `BaseCoordinator`:
-
-- `BPDCoreLibrary/Base/BaseVIP.swift`
-
-## 9. Estilo de codificación
-
-Configuración:
-
-- `.swiftlint.yml`
-- El `.swiftlint.yml` desactiva numerosas reglas como `indentation_width`, `type_name`, `identifier_name`, `trailing_closure`, `vertical_whitespace` y `function_body_length`.
-- Activa `unused_import` y `cyclomatic_complexity`.
-- Permite líneas muy largas: `line_length: 1500`.
-
-Patrones predominantes:
-
-- 4 espacios de indentación.
-- Una propiedad por línea.
-- `MARK:` usado en repositorios y módulos extensos.
-- Inicializadores antes de métodos públicos.
-- Acceso `public`, `internal` y `private/internal` según consumo.
-- Uso frecuente de structs para Use Cases y repositorios modernos.
-- Uso de clases para componentes VIP legacy.
-- `guard` usado para errores, sesiones y precondiciones.
-- Comentarios principalmente en APIs públicas y flujos complejos.
-- Documentación estilo DocC en algunos Use Cases modernos.
-
-No existe una única configuración de formato que obligue el estilo en todo el SDK.
-
-Ejemplo representativo:
-
-```swift
-public struct LoanPaymentUseCaseV2 {
-    private let repository: LoanPaymentRepositoryV2Protocol
-
-    public init() throws(BPDError) {
-        _ = try DependencyContainer.requireCurrent()
-        self.repository = LoanPaymentRepositoryV2(
-            transactionProvider: TransactionInteractorProvider()
-        )
-    }
-}
-```
-
-- `BPDCoreLibrary/Modules/Transactions/LoanPaymentV2/Domain/UseCase/LoanPaymentUseCaseV2.swift`
-
-## 10. Use Cases y contratos
-
-### Modernos
-
-Ejemplos:
-
-- `LoanPaymentUseCaseV2`
-- `CreditCardWithrawalUseCase`
-- `TerritorialDivisionUseCase`
-
-Características:
-
-- Struct público.
-- Inicializador público que obtiene el `DependencyContainer`.
-- Inicializador interno para pruebas o mocks.
-- Métodos públicos generalmente `async`.
-- Retorno mediante `BPDResults<T>` o `AsyncStream<BPDResults<T>>`.
-- Telemetría integrada dentro del Use Case.
-- Logging antes y después de invocar repositories.
-
-Ejemplo:
-
-```swift
-public func prepareLoanPayment(
-    model: LoanPaymentInputModel
-) async -> BPDResults<PaymentOutputModel<OrchestratorPaymentOutputModel>>
-```
-
-Definido en `BPDCoreLibrary/Modules/Transactions/LoanPaymentV2/Domain/UseCase/LoanPaymentUseCaseV2.swift`.
-
-### Legacy
-
-Los Use Cases clásicos son clases que delegan en Presenters:
-
-```swift
-public func payment(...) {
-    presenter.payment(...)
-}
-```
-
-- `BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittancePaymentUseCase.swift`
-
-No se encontró un contrato base genérico compartido para todos los Use Cases modernos.
-
-## 11. Repositories y fuentes de datos
-
-### Patrones modernos
-
-Ejemplo territorial:
-
-- Contrato: `TerritorialDivisionRepositoryProtocol`.
-- Implementación: `TerritorialDivisionRepository`.
-- Fuente remota: `TerritorialDivisionRemoteDataSourceProtocol`.
-- Fuente local: `TerritorialDivisionLocalDataSourceProtocol`.
-- SQLite: `TerritorialCatalogSQLiteModel`.
-
-Ejemplo de transacciones:
-
-- Los repositorios no necesariamente contienen fuentes locales/remotas separadas.
-- Reutilizan `TransactionInteractorProvider`, que ya conecta múltiples repositories y providers internos.
-
-### Patrones legacy
-
-- `RemittancePaymentRepository`
-- Fuentes remota y local internas.
-- El repository Realm convierte modelos internos a públicos.
-- Los modelos locales pueden persistir temporalmente flujo y autenticación.
-
-Las transformaciones remotas/locales están repartidas entre:
-
-- Repositories.
-- Data sources.
-- Inicializadores `toPublicModel`.
-- Extensiones y mappers.
-
-## 12. Estrategias de datos y streams
-
-La estrategia compartida real es:
-
-- `BPDCoreLibrary/Data/DataAccessStrategy.swift`
-
-```swift
-public enum DataAccessStrategy: String, CaseIterable, Codable {
-    case remoteOnly
-    case localOnly
-    case remoteFirst
-    case localFirst
-}
-```
-
-### Comportamiento observado
-
-- `localFirst`: entrega datos locales y después datos remotos.
-- `remoteFirst`: entrega respuesta remota; ante error intenta local.
-- `remoteOnly`: usa exclusivamente remoto y guarda en caché si corresponde.
-- `localOnly`: usa exclusivamente persistencia local.
-
-### TerritorialDivision
-
-Usa `AsyncStream<BPDResults<TerritorialCatalogOutputModel>>`.
-
-- `getProvinces`.
-- `getMunicipalities`.
-
-El stream pasa por el Use Case y el Continuation llega al repository.
-
-Rutas:
-
-- `BPDCoreLibrary/Modules/TerritorialDivision/Domain/UseCase/TerritorialDivisionUseCase.swift`
-- `BPDCoreLibrary/Modules/TerritorialDivision/Data/Repository/TerritorialDivisionRepository.swift`
-
-### Otros módulos
-
-- `BusinessDashboardUseCase` y su repository utilizan el mismo patrón de estrategias y streams.
-- `RemittancePayment` histórico utiliza `.remoteFirst`, pero no expone `AsyncStream`.
-- No se encontró una interfaz única de stream compartida.
-
-## 13. Swift Concurrency
-
-Patrones confirmados:
-
-- `async`/`await`.
-- `async throws`.
-- `throws(BPDError)` en APIs modernas.
-- `AsyncStream`.
-- `Task`.
-- `@MainActor`.
-- `TaskLocal`.
-- `Sendable`.
-- Conversiones de Combine mediante continuaciones.
-
-Ejemplos:
-
-- `BPDCoreLibrary/Base/Extensions/AnyPublisherExtensions.swift`
-- `BPDCoreLibrary/Modules/Core/Dynatrace/DynatraceContext.swift`
-- `BPDCoreLibrary/Modules/Core/Managers/SQLiteManager.swift`
-
-No se encontraron:
-
-- `AsyncThrowingStream`.
-- Implementaciones explícitas de `AsyncSequence`.
-- `Actor`.
-- Uso generalizado de `Sendable` en modelos.
-- Continuaciones con cancelación estructurada explícita.
-
-El SDK integra Combine con async/await mediante:
-
-```swift
-try await withCheckedThrowingContinuation { continuation in
-    publisher.first().sink(...)
-}
-```
-
-La integración no devuelve un `cancellable` al consumidor; cancela internamente al finalizar el sink.
-
-## 14. Infraestructura SQLite
-
-### SQLiteManager
-
-Archivo:
-
-- `BPDCoreLibrary/Modules/Core/Managers/SQLiteManager.swift`
-
-Implementa:
-
-- Conexión mediante Application Support.
-- Creación automática de tablas.
-- Migración.
-- Upsert por reemplazo.
-- Upsert por conflicto.
-- Transacciones.
-- Fetch.
-- Delete.
-- Manejo de errores SQLite.
-
-Protocolos:
-
-- `SQLiteCreatable`
-- `SQLiteReplaceUpsertable`
-- `SQLiteConflictable`
-- `SQLiteFetchable`
-- `SQLiteMigratable`
-- `SQLiteManagerProtocol`
-
-### SQLiteMigrationManager
-
-Archivo:
-
-- `BPDCoreLibrary/Modules/Core/Managers/SQLiteMigrationManager.swift`
-
-Responsabilidades:
-
-- Versionado mediante `db.userVersion`.
-- Migraciones V1, V2 y V3.
-- Uso de `SchemaChanger`.
-- Ejecución de migraciones mayores a la versión actual.
-
-### Modelos
-
-Ejemplos:
-
-- `BPDCoreLibrary/Modules/Dashboard/Shares/Data/Models/Local/SharesCertificatesSQLiteModel.swift`
-- `BPDCoreLibrary/Modules/Dashboard/DebitCards/Data/Model/Details/DebitCardDetailsSQLiteModel.swift`
-- `BPDCoreLibrary/Modules/TerritorialDivision/Data/Model/Local/TerritorialCatalogSQLiteModel.swift`
-
-Patrón consistente:
-
-- Expresiones estáticas por columna.
-- Tabla estática.
-- Nombre de tabla desde `SQLiteTableConstants`.
-- `insertSetters`.
-- Inicializador `init(row:)`.
-- `createTable(connection:)`.
-- Conversión desde modelos públicos o Realm.
-
-La migración Realm→SQLite está centralizada en `BPDCoreLibrary/Data/SQLMigrationHelper.swift`.
-
-## 15. Manejo de errores
-
-El tipo central es `BPDError`:
-
-- `BPDCoreLibrary/Data/BPDError.swift`
-
-Incluye:
-
-- `Status`
-- `code`
-- `errorCode`
-- `description`
-- `errorDescription`
-- `data`
-- `pinkButtonError`
-- Construcciones para red y SQLite.
-
-Se utilizan varios mecanismos:
-
-- `BPDResults<T>` para APIs modernas.
-- `BPDResult` para operaciones sin datos.
-- `Result<T, BPDError>` en repositories y legacy modular.
-- `throws(BPDError)` en nuevos Use Cases.
-- `NetworkingError` internamente antes de conversión.
-
-El enum `Status` contiene errores de sesión, validación, red, SQLite, duplicados y otros estados:
-
-- `BPDCoreLibrary/Data/BPDError.swift`
-
-Los VIP legacy suelen traducir los resultados en delegados y no cambian el tipo de error hasta el resultado público.
-
-## 16. Telemetría Dynatrace
-
-Componentes principales:
-
-- `BPDCoreLibrary/Modules/Core/Dynatrace/DynatraceMonitor.swift`
-- `BPDCoreLibrary/Modules/Core/Dynatrace/DynatraceContext.swift`
-- `BPDCoreLibrary/Modules/Core/Utils/DynatraceUtils.swift`
-- `BPDCoreLibrary/Modules/Core/NetworkReporterDynatraceManager.swift`
-
-`DynatraceMonitor.trackAction`:
-
-- Crea una acción Dynatrace.
-- Valida sesión.
-- Ejecuta el closure.
-- Reporta errores.
-- Propaga el `BPDResults<T>` original.
-
-Los módulos modernos integran la telemetría:
-
-- Dentro del Use Case, como `prepareLoanPayment`.
-- Dentro del repository, para resultados por caché o remoto.
-- En streams territoriales y de negocio.
-- En `StorageProvider`, mediante eventos específicos de `RealmRetrieval` y `SQLiteRetrieval`.
-
-El contexto se mantiene mediante `@TaskLocal`:
-
-- `BPDCoreLibrary/Modules/Core/Dynatrace/DynatraceContext.swift`
-
-## 17. Inyección de dependencias
-
-El mecanismo principal es `DependencyContainer`:
-
-- `BPDCoreLibrary/Modules/Core/DependencyContainer.swift`
-
-Se configura durante `BPDCoreSdk.initialize`.
-
-Propiedades internas compartidas:
-
-- `NetworkProviderProtocol`
-- `NetworkManagerProtocol`
-- `KeychainManagerProtocol`
-- `UserDefaultsManagerProtocol`
-- `RealmManagerProtocol`
-- `SQLiteManager`
-
-Los consumidores modernos hacen:
-
-```swift
-let core = try DependencyContainer.requireCurrent()
-```
-
-El Use Case construye manualmente sus repositories y data sources.
-
-El VIP legacy usa coordinadores:
-
-```swift
-BaseCoordinator.assemblyPresenter(...)
-```
-
-- `BPDCoreLibrary/Base/BaseVIP.swift`
-
-No existe un framework formal de DI como Swinject. Las dependencias se construyen manualmente.
-
-## 18. KMP Readiness
-
-No se encontró evidencia explícita de Kotlin Multiplatform.
-
-La distribución usa XCFramework, pero no se encontró:
-
-- Módulo compartido KMP.
-- Kotlin exportado.
-- Carpeta o contrato denominado KMP.
-- Configuración Gradle.
-- Interfaz de interoperabilidad Swift/Kotlin.
-- Serialización compartida específica KMP.
-
-Sí existen algunas convenciones potencialmente compatibles:
-
-- DTOs independientes de UIKit.
-- Protocolos separados de implementaciones.
-- Tipos de dominio con inicializadores públicos.
-- Separación de red y persistencia.
-
-Esto es evidencia arquitectónica, no una integración KMP real.
-
-## 19. RemittancePayment: estructura actual
-
-Existe una implementación VIP histórica bajo `Features/Remittance` y una implementación modular/VIP bajo `Modules/Transactions/RemittancePayment`.
-
-### Implementación histórica: `Features/Remittance`
-
-```text
-Features/Remittance/
-├── RemittanceCoordinator.swift
-├── RemittanceInteractor.swift
-├── RemittancePresenter.swift
-└── RemittanceProvider.swift
-```
-
-Características:
-
-- Combine.
-- `RemittanceProvider`.
-- `TransactionManager`.
-- Realm.
-- Delegados clásicos.
-- Respuestas DTO específicas.
-- Errores históricos como strings o DTO.
-
-Coordinador:
-
-- `BPDCoreLibrary/Features/Remittance/RemittanceCoordinator.swift`
-
-Interactor:
-
-- `BPDCoreLibrary/Features/Remittance/RemittanceInteractor.swift`
-
-Presenter:
-
-- `BPDCoreLibrary/Features/Remittance/RemittancePresenter.swift`
-
-Provider:
-
-- `BPDCoreLibrary/Features/Remittance/RemittanceProvider.swift`
-
-### Implementación modular actual
-
-La operación principal conserva VIP:
-
-- Use Case.
 - Presenter.
 - Interactor.
 - Repository.
-- Remote/Local data source.
+- Data Source.
+- Modelos.
+- Servicios.
+- Managers.
+- Infraestructura compartida.
 
-También contiene operaciones separadas:
+Identifica los contratos que contienen tipos Realm o que dependen indirectamente de información persistida mediante Realm.
 
-- History.
-- Claim.
+## 7. Repositories y Data Sources
+
+Extrae las firmas de los protocolos y métodos de los repositories y data sources existentes.
+
+Documenta qué operaciones pertenecen a:
+
+- Payment.
+- Historical.
 - Retry.
+- Claim.
 
-## 20. Contratos y consumidores de RemittancePayment
+Identifica las responsabilidades compartidas entre estas operaciones.
 
-### `RemittancePaymentUseCase`
+Para cada repository y data source documenta:
 
-Operaciones públicas:
+- Dependencias directas.
+- Dependencias indirectas relevantes.
+- Uso de Realm.
+- Uso de SQLite.
+- Uso de infraestructura de red.
+- Modelos utilizados.
+- Consumidores externos al módulo.
 
-- `preparePayment`
-- `remittancePrepare`
-- `getRemittance`
-- `getCategoryList`
-- `getCategoryListDetail`
-- `payment`
-- `proceedWithPayment`
+Determina si existen dependencias de persistencia ocultas detrás de protocolos, managers, providers o servicios compartidos.
 
-### Delegados públicos
+## 8. Inventario de dependencias Realm
 
-- `preparePaymentResult`
-- `paymentResult`
-- `getRemittanceResult`
-- `getCategoryListResult`
-- `getCategoryListDetailResult`
-- `remittancePrepareResult`
-- `receiveInvalidUserState`
-- `receiveTokenSignal`
+Realiza un análisis profundo de todas las dependencias Realm relacionadas con RemittancePayment.
 
-Definidos en `BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittancePaymentUseCase.swift`.
+Investiga específicamente:
 
-### Flujo de pago
+- RemittanceHistoryRealmModel.
+- RemittanceRetryInputRealmModel.
+- RemittanceTransactionDataRealmModel.
+- NewTransactionInternalRealmModel.
+- AnalyzeRealmModel.
+- Cualquier otro modelo Realm utilizado directa o indirectamente por las operaciones de remesas.
 
-El interactor:
+No limites la búsqueda a imports de RealmSwift.
 
-1. Valida el modelo.
-2. Busca la cuenta origen en el repository.
-3. Construye `NewTransactionRequestModel`.
-4. Comprueba duplicados.
-5. Guarda datos temporales si corresponde.
-6. Ejecuta analyze/risk.
-7. Guarda datos internos de Realm.
-8. Ejecuta el pago remoto.
-9. Limpia los datos temporales.
+Sigue las llamadas y dependencias a través de:
 
-El flujo está en `BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/Interactor/RemittancePaymentInteractor.swift`.
+- Repositories.
+- Data Sources.
+- Providers.
+- Managers.
+- Protocolos.
+- Extensiones.
+- Servicios de transacciones.
+- Servicios de autenticación.
+- Servicios de riesgo.
+- Infraestructura compartida.
 
-### History
+Identifica las rutas de ejecución que terminan utilizando Realm, aunque el componente inicial no importe RealmSwift.
 
-- `RemittanceHistoricalUseCase.getRemittanceHistorical`
-- Usa `.remoteFirst`.
-- Persiste histórico remoto en Realm.
+Diferencia entre una dependencia declarada y una dependencia realmente utilizada durante la ejecución de una operación.
 
-### Retry
+## 9. Análisis individual de modelos Realm
 
-- `retryRemittance`
-- `callTokenNotifyRemittanceRetry`
-- `callBiometricNotifyRemittanceRetry`
-- Guarda el retry temporalmente en Realm.
-- Ejecuta un nuevo analyze.
-- Procesa el retry remoto.
+Para cada modelo Realm identificado documenta:
 
-### Claim
+- Ruta de declaración.
+- Propiedades y tipos.
+- Clave primaria.
+- Relaciones.
+- Dependencias.
+- Operaciones de lectura.
+- Operaciones de escritura.
+- Operaciones de actualización.
+- Operaciones de eliminación.
+- Momento de creación.
+- Momento de consulta.
+- Momento de eliminación.
+- Ciclo de vida.
+- Relación con la sesión.
+- Relación con el usuario.
+- Relación con una transacción específica.
+- Si representa caché.
+- Si representa estado temporal.
+- Si contiene información recuperable desde el backend.
+- Si contiene información necesaria para continuar una operación.
+- Si existen equivalentes SQLite.
+- Si existen modelos públicos independientes de Realm.
 
-- `setRemittanceClaim`
-- Opera directamente contra un repository remoto.
+Identifica todos los consumidores dentro y fuera de RemittancePayment.
 
-## 21. Matriz comparativa
+No asumas que un modelo pertenece exclusivamente a remesas por su nombre.
 
-| Aspecto | CreditCardWithdrawal V2 | LoanPayment V2 | TerritorialDivision | RemittancePayment |
-|---|---|---|---|---|
-| Carpetas | Dos carpetas principales | Tres áreas principales | Data/Domain completas | Data/Domain VIP completo |
-| Use Case | `CreditCardWithrawalUseCase` | `LoanPaymentUseCaseV2` | `TerritorialDivisionUseCase` | Cuatro Use Cases |
-| Repository | Sí | Sí | Sí | Sí |
-| Data Sources | No locales/remotos dedicados | No dedicados | Local y remoto | Local y remoto |
-| Infraestructura compartida | `TransactionInteractorProvider` | `TransactionInteractorProvider` | SQLite + Network | Realm + Risk + Network |
-| Persistencia | Realm/SQLite indirectamente | Realm/SQLite indirectamente | SQLite | Realm |
-| Estrategias | No usa `DataAccessStrategy` | No usa `DataAccessStrategy` | Las cuatro | `.remoteFirst` histórico |
-| Streams | No | No | `AsyncStream` | No |
-| Concurrencia | async/await | async/await | AsyncStream/Task | Task async y Combine |
-| Errores | `BPDResults` | `BPDResults` | `BPDResults` | `BPDResults` y `Result` |
-| Telemetría | Sí | Sí | Sí | Parcial/legacy |
-| Presentadores | No | No | No | Sí |
-| Interactors | No | No | No | Sí |
-| KMP | Sin evidencia específica | Sin evidencia específica | Sin evidencia específica | Sin evidencia específica |
+Confirma su alcance mediante búsquedas de referencias y usos reales.
 
-## 22. Fortalezas y debilidades observadas
+## 10. Matriz de impacto sobre otros módulos
 
-### Fortalezas
+Para cada dependencia Realm relacionada con remesas genera una matriz que incluya:
 
-- Buena separación visible en los módulos modernos.
-- Reutilización de `TransactionInteractorProvider` para flujos de pago.
-- Contratos separados de implementaciones.
-- Uso consistente de SQLite para nuevos catálogos en algunos módulos.
-- Infraestructura central de telemetría, logging y dependency container.
-- Conversión progresiva de Combine a async/await.
-- Estrategias de datos explícitas en catálogos y dashboard.
+- Modelo o componente.
+- Ruta.
+- Operación de remesas que lo utiliza.
+- Otros módulos consumidores.
+- Métodos utilizados.
+- Tipo de dependencia: directa o indirecta.
+- Operaciones de lectura y escritura.
+- Existencia de una alternativa SQLite.
+- Existencia de un contrato independiente de Realm.
+- Alcance confirmado.
+- Posible impacto de modificar el componente.
+- Evidencia encontrada.
 
-### Debilidades e inconsistencias
+Identifica especialmente los componentes cuya modificación podría afectar:
 
-- Conviven múltiples estilos arquitectónicos dentro del mismo framework.
-- Existen diferencias ortográficas: `Withrawal`, `Datasource`/`DataSource`, `UseCase`/`Usecases`.
-- El módulo RemittancePayment conserva doble implementación legacy y modular.
-- Las responsabilidades están repartidas entre Use Cases, VIP, repositories e interactors.
-- Los protocols pueden estar en el mismo archivo que implementaciones concretas.
-- Realm y SQLite conviven sin una separación uniforme.
-- Algunos módulos usan `Result`, otros `BPDResults`, otros `throws`.
-- El manejo de sesiones y telemetría no está completamente homogéneo.
-- Algunos repositories reciben Continuations como parámetros.
-- Existe acoplamiento fuerte a managers y repositorios globales en flujos legacy.
-- Presenters y coordinadores internos siguen formando parte de módulos que ya poseen repositories.
+- Otros tipos de pagos.
+- Transferencias.
+- Retiros.
+- Préstamos.
+- Autenticación.
+- Validaciones.
+- Riesgo.
+- Manejo de sesiones.
+- Históricos.
+- Reintentos.
+- Infraestructura de transacciones.
 
-No se han realizado propuestas de sustitución ni cambios.
+Incluye únicamente los módulos cuya relación pueda confirmarse mediante código.
 
-## 23. Información que no pudo confirmarse
+No propongas modificaciones ni soluciones.
 
-- No existe un documento único que describa formalmente las tres capas del SDK.
-- No se confirmó si existe una aplicación consumidora dentro de este repositorio.
-- No se encontró Swift Package Manager.
-- No se confirmó una arquitectura KMP integrada.
-- No se confirmó qué elementos legacy siguen consumiéndose en producción frente a los módulos modernos.
-- No se encontró una lista completa y formal de APIs públicas expuestas por cada módulo.
-- No se confirmó qué feature flags gobiernan todos los flujos SQLite.
-- No se encontró una suite de estilo SwiftFormat.
-- No se encontró un mecanismo uniforme de cancelación para streams o Combine.
-- No se confirmó la existencia de persistencia SQLite dentro de RemittancePayment; en el análisis actual los datos encontrados están principalmente en Realm.
-- No se pudo inferir con certeza si todas las implementaciones en `Features/Remittance` y `Modules/Transactions/RemittancePayment` se usan simultáneamente.
+## 11. Dependencias compartidas de transacciones
 
-Todas las observaciones anteriores están limitadas a la evidencia localizada en el repositorio y no incluyen información asumida o no encontrada.
+Investiga exhaustivamente TransactionInteractorProvider y los componentes que utiliza.
+
+Extrae:
+
+- Protocolos.
+- Implementaciones.
+- Métodos.
+- Inicializadores.
+- Modelos.
+- Dependencias.
+- Consumidores.
+
+Compara las operaciones disponibles con las responsabilidades actuales de RemittancePaymentInteractor y RemittanceRetryInteractor.
+
+Investiga las funcionalidades relacionadas con:
+
+- Preparación de transacciones.
+- Validaciones.
+- Detección de duplicados.
+- Analyze.
+- Risk.
+- RSA.
+- Token.
+- Biometría.
+- Ejecución de pagos.
+- Confirmaciones.
+- Limpieza de estado temporal.
+
+Para cada operación identifica si utiliza:
+
+- Realm directamente.
+- Realm indirectamente.
+- SQLite.
+- Memoria.
+- Keychain.
+- UserDefaults.
+- Servicios remotos.
+- Otra infraestructura.
+
+Determina si existen implementaciones modernas equivalentes que no dependan de Realm.
+
+Identifica si la selección de persistencia está controlada por feature flags, configuración, protocolos o estrategias existentes.
+
+No determines si TransactionInteractorProvider debe reutilizarse, sustituirse o modificarse.
+
+## 12. Infraestructura SQLite existente
+
+Profundiza en las implementaciones de:
+
+- SQLiteManager.swift.
+- SQLiteMigrationManager.swift.
+- SQLMigrationHelper.swift.
+- SharesCertificatesSQLiteModel.swift.
+- DebitCardDetailsSQLiteModel.swift.
+- TerritorialCatalogSQLiteModel.swift.
+- SQLiteTableConstants.
+- StorageProvider.
+
+Sigue sus dependencias relevantes.
+
+Identifica:
+
+- Protocolos de persistencia.
+- Modelos base.
+- Registro de tablas.
+- Creación de tablas.
+- Convenciones de nombres.
+- Claves primarias.
+- Índices.
+- Restricciones.
+- Upserts.
+- Consultas.
+- Eliminaciones.
+- Transacciones.
+- Manejo de errores.
+- Control de versiones.
+- Feature flags.
+- Gestión de sesiones.
+- Limpieza de información.
+- Separación de datos por usuario.
+
+Documenta cómo los módulos modernos incorporan nuevos modelos SQLite sin afectar los modelos existentes.
+
+Identifica qué archivos intervienen en el registro de una nueva tabla o migración.
+
+No modifiques ninguno.
+
+## 13. Migraciones existentes de Realm a SQLite
+
+Investiga cómo el SDK ha realizado anteriormente migraciones de Realm a SQLite.
+
+Identifica casos reales y documenta:
+
+- Modelo Realm original.
+- Modelo SQLite correspondiente.
+- Ubicación de ambos.
+- Mapeo entre modelos.
+- Registro de la migración.
+- Condiciones de ejecución.
+- Control de versiones.
+- Prevención de duplicados.
+- Manejo de fallos.
+- Reejecución.
+- Conservación o eliminación de registros Realm.
+- Compatibilidad con módulos que todavía utilizan Realm.
+
+Diferencia claramente entre:
+
+1. Creación de una tabla SQLite nueva.
+2. Migración del esquema SQLite.
+3. Migración de registros existentes desde Realm.
+4. Reconstrucción de información desde el backend.
+5. Coexistencia de implementaciones Realm y SQLite.
+
+Identifica cómo se garantiza que una migración específica no afecte a otros módulos.
+
+Si esa garantía no existe o no puede confirmarse, documéntalo.
+
+No diseñes una migración para RemittancePaymentV2.
+
+## 14. Equivalentes SQLite existentes
+
+Busca si los modelos Realm utilizados por las operaciones de remesas ya poseen equivalentes SQLite dentro del SDK.
+
+Para cada equivalencia encontrada documenta:
+
+- Nombre del modelo Realm.
+- Nombre del modelo SQLite.
+- Ruta.
+- Propiedades equivalentes.
+- Diferencias.
+- Consumidores.
+- Contratos.
+- Mecanismos de conversión.
+- Operaciones soportadas.
+- Dependencias.
+- Estado de implementación.
+
+Identifica si existen componentes de persistencia compartidos que permiten trabajar con SQLite sin depender directamente de Realm.
+
+No crees equivalencias nuevas.
+
+## 15. Estado temporal de las operaciones financieras
+
+Investiga específicamente cómo las operaciones de remesas conservan información entre las diferentes etapas de una transacción.
+
+Documenta:
+
+- Qué información se conserva.
+- Dónde se conserva.
+- Durante cuánto tiempo.
+- Qué componentes la consumen.
+- Si debe sobrevivir al cierre de la aplicación.
+- Si debe sobrevivir a una interrupción del flujo.
+- Si se elimina al cerrar sesión.
+- Si se elimina al finalizar la transacción.
+- Si se conserva ante errores.
+- Si se utiliza durante un retry.
+- Si se comparte con otras operaciones financieras.
+
+Identifica qué comportamiento está confirmado mediante código y qué comportamiento depende de contratos externos no disponibles.
+
+No determines todavía si esta información debe mantenerse en memoria o SQLite.
+
+## 16. Convenciones de coexistencia V2
+
+Busca módulos modernos que coexistan con versiones anteriores dentro del SDK.
+
+Investiga cómo resuelven los nombres de:
+
+- Use Cases.
+- Repositories.
+- Protocolos.
+- Data Sources.
+- Modelos públicos.
+- Modelos locales.
+- Modelos remotos.
+- Modelos SQLite.
+
+Determina cuándo utilizan el sufijo V2 y cuándo reutilizan tipos existentes.
+
+Identifica ejemplos donde una implementación moderna utiliza SQLite mientras una implementación anterior continúa utilizando Realm.
+
+Incluye rutas y evidencia real.
+
+## 17. Configuración de Swift
+
+Confirma, en la medida de lo posible:
+
+- Versión efectiva del compilador.
+- Versión de Xcode.
+- Modo de lenguaje Swift.
+- Compatibilidad con typed throws.
+- Strict Concurrency.
+- Deployment target.
+
+Diferencia la configuración declarada en el podspec de la configuración efectiva de compilación.
+
+## 18. Entregable
+
+Devuelve un informe Markdown directamente en el chat con las siguientes secciones:
+
+1. Árbol completo de RemittancePayment.
+2. Inventario de archivos y responsabilidades.
+3. Inventario de modelos.
+4. Contratos públicos.
+5. Repositories y Data Sources.
+6. Dependencias directas e indirectas de Realm.
+7. Análisis individual de modelos Realm.
+8. Clasificación de componentes exclusivos y compartidos.
+9. Matriz de impacto sobre otros módulos.
+10. Dependencias de TransactionInteractorProvider.
+11. Infraestructura SQLite existente.
+12. Migraciones anteriores de Realm a SQLite.
+13. Equivalentes SQLite existentes.
+14. Ciclo de vida del estado temporal de transacciones.
+15. Convenciones de coexistencia V2.
+16. Configuración efectiva de Swift.
+17. Hallazgos y limitaciones de la investigación.
+
+Incluye rutas reales, firmas existentes, árboles de directorios y fragmentos pequeños de código cuando sean necesarios.
+
+Diferencia los hechos confirmados, las inferencias y la información que no pudo verificarse.
+
+No incluyas credenciales, tokens, datos financieros sensibles ni información confidencial innecesaria.
+
+## 19. Instrucción final
+
+El propósito de esta investigación es permitir que otro arquitecto pueda diseñar RemittancePaymentV2 sin depender de Realm y sin afectar los módulos que todavía utilizan esa tecnología.
+
+Necesitamos comprender los límites reales de las dependencias antes de definir la arquitectura.
+
+No generes una propuesta arquitectónica.
+
+No generes código nuevo.
+
+No generes un plan de implementación.
+
+No crees archivos.
+
+No modifiques el SDK.
+
+Investiga y documenta exclusivamente el estado actual del código.
