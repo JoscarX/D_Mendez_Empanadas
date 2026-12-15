@@ -1,1390 +1,540 @@
-# RemittancePaymentV2 — Investigación de integración, coexistencia, Feature Flags y observabilidad
-
-## 1. Rol y objetivo
-
-Actúa como un Senior iOS Software Engineer y Software Architect especializado en aplicaciones financieras, Swift, integración de SDK, Feature Flags, observabilidad y migraciones progresivas de funcionalidades en producción.
-
-El SDK BPDCoreLibrary contiene una nueva implementación denominada RemittancePaymentV2, desarrollada como reemplazo progresivo del módulo RemittancePayment legacy.
-
-Actualmente necesitamos investigar cómo la aplicación consumidora utiliza el módulo legacy para posteriormente diseñar una integración que permita la coexistencia de ambas implementaciones.
-
-Esta tarea es exclusivamente de investigación y análisis.
-
-No debes implementar código.
-
-El resultado de esta investigación será utilizado posteriormente para construir un prompt independiente de implementación.
-
-## 2. Restricciones obligatorias
-
-Durante esta investigación:
-
-- No crear archivos Swift.
-- No modificar archivos existentes.
-- No modificar Views.
-- No modificar ViewModels.
-- No modificar Coordinators.
-- No modificar el SDK.
-- No modificar RemittancePayment legacy.
-- No modificar RemittancePaymentV2.
-- No modificar modelos.
-- No crear adaptadores.
-- No crear protocolos.
-- No crear mocks.
-- No crear pruebas.
-- No registrar Feature Flags en Unleash.
-- No implementar todavía la Feature Flag local.
-- No agregar tags de Dynatrace.
-- No modificar configuraciones.
-- No modificar dependencias.
-- No realizar refactorizaciones.
-- No ejecutar operaciones financieras reales.
-- No realizar commits ni push.
-- No generar documentos dentro del repositorio.
-- No revertir cambios preexistentes.
-
-Limítate a inspeccionar, buscar referencias, analizar dependencias, reconstruir flujos y entregar evidencia.
-
-Registra el estado inicial y final del working tree para confirmar que no introdujiste modificaciones.
-
-## 3. Contexto de la modernización
-
-El SDK contiene dos implementaciones que deberán coexistir temporalmente:
-
-### RemittancePayment legacy
-
-Implementación actualmente consumida por la aplicación, basada en los mecanismos anteriores del SDK.
-
-Puede incluir:
-
-- Use Cases.
-- Interactors.
-- Presenters.
-- Delegates.
-- Callbacks.
-- Repositories.
-- Realm.
-- Coordinators.
-
-### RemittancePaymentV2
-
-Nueva implementación independiente, basada en:
-
-- Use Cases.
-- Repositories.
-- Data Sources.
-- Swift Concurrency.
-- Async/await.
-- AsyncStream cuando corresponda.
-- SQLite para persistencia propia.
-- Modelos independientes.
-- Manejo consistente de errores.
-- Infraestructura compartida de autenticación.
-- Integración con Dynatrace.
-- Arquitectura alineada con los módulos modernos del SDK.
-
-Los cuatro flujos principales que deben investigarse son:
-
-- Remittance Payment.
-- Remittance Historical.
-- Remittance Retry.
-- Remittance Claim.
-
-Verifica los nombres y contratos reales de las implementaciones disponibles.
-
-No asumas que los nombres utilizados en este documento coinciden exactamente con todos los símbolos del repositorio.
-
-## 4. Objetivo futuro de coexistencia
-
-Posteriormente implementaremos una Feature Flag que permitirá seleccionar entre:
-
-- true: RemittancePaymentV2.
-- false: RemittancePayment legacy.
-
-Inicialmente, la Feature Flag todavía no estará registrada en Unleash.
-
-La primera implementación deberá existir únicamente a nivel de la aplicación y devolver temporalmente true.
-
-Cuando la Feature Flag sea registrada oficialmente en Unleash, deberá ser posible sustituir ese valor temporal por la evaluación dinámica correspondiente sin modificar nuevamente todos los consumidores.
-
-Durante esta investigación no debes implementar esa flag.
-
-Debes identificar dónde y cómo debería integrarse siguiendo las convenciones existentes.
-
-El objetivo futuro es permitir:
-
-- Validación inicial del flujo V2.
-- Coexistencia temporal.
-- Activación progresiva por porcentaje de usuarios.
-- Monitoreo de errores.
-- Comparación entre Legacy y V2.
-- Rollback mediante Feature Flag.
-- Migración completa después de la aprobación del equipo.
-- Eliminación posterior de Legacy.
-
-## 5. Identificación de la estructura de la aplicación
-
-Inspecciona la estructura completa del proyecto consumidor.
-
-Identifica:
-
-- Targets.
-- Módulos.
-- Features.
-- Views.
-- ViewModels.
-- ViewControllers.
-- Coordinators.
-- Routers.
-- Navigation.
-- Services.
-- Dependency Injection.
-- Factories.
-- Managers.
-- Modelos de presentación.
-- Configuraciones.
-- Infraestructura de Feature Flags.
-- Infraestructura de Dynatrace.
-- Integración con BPDCoreLibrary.
-
-Determina si la aplicación utiliza SwiftUI, UIKit o una combinación de ambas tecnologías.
-
-Identifica la arquitectura utilizada realmente.
-
-No propongas una arquitectura nueva sin conocer primero la existente.
-
-## 6. Identificación de consumidores de RemittancePayment legacy
-
-Realiza una búsqueda exhaustiva de todas las referencias al módulo legacy dentro de la aplicación.
-
-Busca referencias directas e indirectas a:
-
-- RemittancePayment.
-- RemittancePaymentUseCase.
-- RemittanceHistoricalUseCase.
-- RemittanceRetryUseCase.
-- RemittanceClaimUseCase.
-- RemittancePaymentInteractor.
-- RemittancePaymentPresenter.
-- Delegates relacionados con remesas.
-- Coordinators relacionados con remesas.
-- Modelos de entrada.
-- Modelos de salida.
-- Modelos públicos.
-- Request Models.
-- Response Models.
-- Enumeraciones.
-- Extensiones.
-- Protocolos.
-
-Utiliza los nombres reales encontrados en el SDK.
-
-Incluye referencias mediante:
-
-- Inicialización directa.
-- Inyección de dependencias.
-- Factories.
-- Protocolos.
-- Extensiones.
-- Typealiases.
-- Callbacks.
-- Closures.
-- Delegates.
-- Coordinators.
-- Navegación.
-- Servicios intermedios.
-- Componentes reutilizables.
-
-No limites la búsqueda a archivos que contengan Remittance en su nombre.
-
-Identifica consumidores indirectos que puedan utilizar el módulo mediante otros componentes.
-
-## 7. Inventario de Views
-
-Identifica todas las Views y ViewControllers relacionadas con los flujos de remesas.
-
-Incluye las pantallas aplicables de:
-
-- Entrada al módulo.
-- Selección de remesas.
-- Consulta de remesas.
-- Selección de categorías.
-- Selección de cuentas.
-- Selección de moneda.
-- Preparación del pago.
-- Confirmación.
-- Autenticación.
-- OTP.
-- Biometría.
-- Advertencias de duplicados.
-- Resultados exitosos.
-- Resultados fallidos.
-- Comprobantes.
-- Histórico.
-- Detalle del histórico.
-- Retry.
-- Claim.
-- Modales.
-- Alertas.
-- Pantallas de carga.
-- Pantallas vacías.
-- Componentes de error.
-
-No inventes pantallas que no existan.
-
-Para cada View identificada, registra:
-
-- Nombre.
-- Ruta exacta.
-- Tipo de componente.
-- ViewModel asociado.
-- Coordinator asociado.
-- Dependencias directas.
-- Dependencias indirectas.
-- Modelos utilizados.
-- Flujo al que pertenece.
-- Forma de navegación.
-- Relación con el SDK.
-- Referencias a Legacy.
-- Referencias a Feature Flags.
-- Referencias a Dynatrace.
-
-## 8. Inventario de ViewModels
-
-Identifica todos los ViewModels relacionados con los flujos de remesas.
-
-Para cada ViewModel analiza:
-
-- Responsabilidad.
-- Inicializadores.
-- Dependencias.
-- Use Cases consumidos.
-- Delegates implementados.
-- Protocolos utilizados.
-- Estados observables.
-- Propiedades publicadas.
-- Modelos de entrada.
-- Modelos de salida.
-- Métodos públicos.
-- Métodos privados relevantes.
-- Manejo de loading.
-- Manejo de errores.
-- Manejo de resultados.
-- Manejo de navegación.
-- Manejo de autenticación.
-- Manejo de cancelación.
-- Manejo de concurrencia.
-- Ciclo de vida.
-- Uso de Combine.
-- Uso de Swift Concurrency.
-- Uso de MainActor.
-- Uso de DispatchQueue.
-- Uso de closures.
-- Uso de callbacks.
-
-Determina qué responsabilidades pertenecen realmente a la presentación y cuáles están relacionadas con el contrato legacy.
-
-Identifica qué propiedades y métodos son consumidos directamente por las Views.
-
-El objetivo es preservar, siempre que sea posible, los contratos existentes entre las Views y sus ViewModels.
-
-## 9. Dependencias entre pantallas
-
-Reconstruye la navegación completa de los cuatro flujos.
-
-Identifica:
-
-- Puntos de entrada.
-- Pantallas anteriores.
-- Pantallas posteriores.
-- Pantallas compartidas.
-- Componentes reutilizados.
-- Coordinators.
-- Routers.
-- Deep links.
-- Navegación desde el Dashboard.
-- Navegación desde el histórico.
-- Navegación desde notificaciones, si existe.
-- Presentaciones modales.
-- Retorno de resultados.
-- Finalización del flujo.
-- Abandono del flujo.
-
-Determina qué pantallas dependen directamente del SDK y cuáles solamente reciben información previamente procesada.
-
-Identifica dependencias con módulos externos que no deben modificarse durante la futura integración.
-
-## 10. Reconstrucción del flujo Payment
-
-Reconstruye el flujo completo desde que el usuario entra al módulo hasta que finaliza un pago.
-
-Identifica las llamadas reales relacionadas con:
-
-- preparePayment.
-- remittancePrepare.
-- getRemittance.
-- getCategoryList.
-- getCategoryListDetail.
-- payment.
-- proceedWithPayment.
-- Detección de duplicados.
-- Analyze.
-- OTP.
-- Biometría.
-- Continuaciones.
-- Resultados.
-- Comprobantes.
-- Limpieza.
-- Cancelación.
-- Abandono.
-
-Para cada operación identifica:
-
-- View de origen.
-- ViewModel.
-- Método invocado.
-- Use Case legacy.
-- Input.
-- Output.
-- Delegate o callback.
-- Estado actualizado.
-- Navegación resultante.
-- Error manejado.
-- Evento Dynatrace asociado.
-- Feature Flag existente, si corresponde.
-
-Reconstruye el flujo con evidencia de código.
-
-Presta especial atención a cómo la aplicación continúa una operación después de recibir un desafío de autenticación.
-
-No asumas que todas las continuaciones son responsabilidad del mismo Use Case.
-
-## 11. Reconstrucción del flujo Historical
-
-Identifica:
-
-- Pantalla de histórico.
-- ViewModel.
-- Carga inicial.
-- Recarga.
-- Pull to refresh.
-- Filtros.
-- Rangos de fechas.
-- Ordenamiento.
-- Paginación, si existe.
-- Estados vacíos.
-- Estados de error.
-- Detalle de remesas.
-- Navegación hacia Retry.
-- Navegación hacia Claim.
-
-Determina cómo se consume actualmente el resultado histórico del SDK.
-
-Analiza cómo podría adaptarse el consumo a AsyncStream y DataAccessStrategy sin modificar innecesariamente la interfaz gráfica.
-
-Identifica:
-
-- Cuándo comienza el consumo.
-- Cuándo termina.
-- Cuándo debería cancelarse.
-- Qué ocurre al abandonar la pantalla.
-- Cómo se actualiza el estado.
-- Cómo se distinguen resultados locales y remotos, si el contrato lo permite.
-- Cómo se manejan múltiples emisiones.
-- Cómo se evita duplicar elementos.
-- Cómo se evita mostrar información obsoleta.
-
-No implementes todavía estas adaptaciones.
-
-## 12. Reconstrucción del flujo Retry
-
-Identifica todos los puntos desde los cuales se puede iniciar un Retry.
-
-Reconstruye:
-
-- Selección de la remesa.
-- Preparación de inputs.
-- Obtención de información transaccional.
-- Invocación del Use Case.
-- Analyze.
-- Desafíos de autenticación.
-- OTP.
-- Biometría.
-- Continuaciones.
-- Resultado financiero.
-- Limpieza.
-- Navegación posterior.
-- Actualización del histórico.
-
-Identifica qué componentes conservan el estado necesario entre la operación inicial y sus continuaciones.
-
-Determina si existen componentes de autenticación compartidos con otros módulos.
-
-No propongas duplicar componentes compartidos sin evidencia de que sea necesario.
-
-## 13. Reconstrucción del flujo Claim
-
-Identifica:
-
-- Puntos de entrada.
-- Views.
-- ViewModels.
-- Modelos utilizados.
-- Validaciones.
-- Confirmaciones.
-- Invocación del Use Case.
-- Resultado.
-- Errores.
-- Navegación posterior.
-- Actualización de estados.
-- Eventos Dynatrace.
-
-Determina las diferencias reales entre el contrato legacy y V2.
-
-## 14. Matriz de equivalencia entre Legacy y V2
-
-Inspecciona las interfaces públicas reales de ambos módulos.
-
-Construye una matriz de equivalencia que incluya:
-
-| Operación | Método legacy | Método V2 | Input legacy | Input V2 | Output legacy | Output V2 | Diferencia | Consumidor |
+# Informe de investigacion: RemittancePaymentV2
+
+## A. Resumen ejecutivo
+
+VERIFIED: La aplicacion es una app iOS mayormente SwiftUI con componentes UIKit heredados. La interfaz moderna se encuentra bajo `SSC-Container/Redesign`, mientras que el flujo remittance tradicional existe bajo `SSC-Container/Source/Controllers/RemesasPopular`.
+
+VERIFIED: El SDK integrado por CocoaPods es `BPDCoreLibrary 1.209.4-RC`. El Podfile declara la dependencia en la linea 36 y la fija a esa version. La interfaz publica del framework instalado expone las implementaciones legacy `RemittanceUseCase`, `RemittancePaymentUseCase`, `RemittanceHistoricalUseCase`, `RemittanceRetryUseCase` y `RemittanceClaimUseCase`, pero no expone las clases V2.
+
+VERIFIED: Existe una implementacion V2 completa en el proyecto SDK local adyacente `/Users/joscarmota/Desktop/Remesas/core-library-ios`, pero no coincide necesariamente con el framework ya integrado en la app. Se hallaron:
+- `RemittancePaymentV2UseCase`
+- `RemittanceHistoryV2UseCase`
+- `RemittanceRetryV2UseCase`
+- `RemittanceClaimV2UseCase`
+
+BLOCKED: No puede verificarse que esas clases V2 formen parte del artefacto pod 1.209.4-RC consumido por esta app. El swiftinterface del XCFramework no las contiene. Esto crea una incompatibilidad de distribucion e impide incluirlas hoy con solo una Feature Flag.
+
+VERIFIED: El consumidor moderno principal es `RemittanceViewModel`, un singleton `ObservableObject` que mantiene dos Use Cases: `RemittanceUseCase` legacy heredado y `RemittancePaymentUseCase` modernizado pero aun legacy/modularizado en el SDK. Instancia ambos y delega actualmente a `RemittancePaymentUseCase`. Esto indica que el SDK ya tiene una migracion parcial llamada modularizada, distinta de RemittancePaymentV2.
+
+VERIFIED: Las Views remittance son SwiftUI:
+- `RemittanceTrackingView`
+- `RemittanceAvaibilityView`
+- `RemittancePersonalInfoView`
+- `RemittanceRequestView`
+- `RemittanceRequestInstructionView`
+
+VERIFIED: El flujo actual de recibir remesa reutiliza una sola `RemittanceViewModel.shared`. La seleccion de la implementacion no existe hoy. El patron mas consistente seria una seleccion centralizada en la aplicacion o en una Factory existente, con una seleccion fijada al inicio del flujo financiero y conservada hasta salir o limpiar el flujo.
+
+## B. Arbol de archivos
+
+### Feature moderna
+- `SSC-Container/Redesign/Features/Remittance/Views/RemittanceTrackingView.swift`
+- `SSC-Container/Redesign/Features/Remittance/Views/RemittanceAvaibilityView.swift`
+- `SSC-Container/Redesign/Features/Remittance/Views/RemittancePersonalInfoView.swift`
+- `SSC-Container/Redesign/Features/Remittance/Views/RemittanceRequestView.swift`
+- `SSC-Container/Redesign/Features/Remittance/Views/RemittanceRequestInstructionView.swift`
+- `SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceViewModel.swift`
+- `SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceRequestViewModel.swift`
+- `SSC-Container/Redesign/Features/Remittance/Models/RemittanceCategoryListModel.swift`
+- `SSC-Container/Redesign/Features/Remittance/Common/RemittanceCustomViews.swift`
+
+### Componentes compartidos relacionados
+- `SSC-Container/Redesign/Utilities/BaseViews/PaymentAccountsView.swift`
+- `SSC-Container/Redesign/Utilities/BaseViews/TitlesViews.swift`
+- `SSC-Container/Redesign/Utilities/Utils/PaymentUtils.swift`
+- `SSC-Container/Redesign/Features/Payment/Views/PaymentConfirmationView.swift`
+- `SSC-Container/Redesign/Features/Payment/Views/TokenAuthenticationView.swift`
+- `SSC-Container/Redesign/Features/Payment/Models/OTPViewModel.swift`
+- `SSC-Container/Redesign/Features/payment_new/Legacy/PaymentViewModel.swift`
+
+### Navegacion
+- `SSC-Container/Redesign/Features/Dashboard/Sidemenu/ViewModel/DashboardSideMenuViewmodel.swift`
+- `SSC-Container/Redesign/Features/Dashboard/Sidemenu/View/DashboardSidemenuView.swift`
+- `SSC-Container/Redesign/Features/Dashboard/Views/DashboardView.swift`
+
+### Feature legacy UIKit
+- `SSC-Container/Source/Controllers/RemesasPopular/RemesasPopularController/RemesasActivity1Controller.swift`
+- `RemesasActivity2Controller.swift`
+- `RemesasActivity3Controller.swift`
+- `RemesasActivity4Controller.swift`
+- `RemesasActivity5Controller.swift`
+- `RemesasActivity6Controller.swift`
+- `RemesasVerificationController.swift`
+- `RemesasComprobanteController.swift`
+- `RemesasOpenAccountController.swift`
+- `RemesasNegativeController.swift`
+- `RemesasNotDepositedController.swift`
+- `RemesasMoneygramNegativeController.swift`
+- `RemesasPrerequisiteController.swift`
+- `RemesasPesoController.swift`
+- `RemesasDisclaimerController.swift`
+
+### SDK legado
+- `../core-library-ios/BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittancePaymentUseCase.swift`
+- `RemittanceHistoricalUseCase.swift`
+- `RemittanceRetryUseCase.swift`
+- `RemittanceClaimUseCase.swift`
+- `RemittanceUseCase.swift`
+
+### SDK V2 local
+- `../core-library-ios/BPDCoreLibrary/Modules/Transactions/RemittancePaymentV2/Domain/UseCase/RemittancePaymentV2UseCase.swift`
+- `RemittanceHistoryV2UseCase.swift`
+- `RemittanceRetryV2UseCase.swift`
+- `RemittanceClaimV2UseCase.swift`
+
+## C. Inventario de Views
+
+VERIFIED:
+
+### RemittanceTrackingView
+- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittanceTrackingView.swift`
+- Tipo: SwiftUI.
+- ViewModel: `RemittanceViewModel.shared`.
+- Flujo: entrada moderna para recibir remesa.
+- Navegacion: Dashboard/side menu -> esta View.
+- SDK: llama indirectamente a `RemittanceViewModel.callPrepare()`.
+- Observabilidad: `remittanceEntrance`, `acceptRemittance`.
+- Feature Flags: no evalua directamente una flag V2; utiliza `isRedesignRemittanceEnabled`.
+
+### RemittanceAvaibilityView
+- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittanceAvaibilityView.swift`
+- Tipo: SwiftUI.
+- ViewModel: `RemittanceViewModel.shared`.
+- Flujo: confirmacion de disponibilidad.
+- Navegacion: Tracking -> disponibilidad -> categorias -> cuentas -> confirmacion.
+- SDK: usa datos preparados en el ViewModel.
+- Observabilidad: no tiene tags propios, consume eventos hechos por el ViewModel.
+
+### RemittancePersonalInfoView
+- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittancePersonalInfoView.swift`
+- Tipo: SwiftUI.
+- ViewModel: `RemittanceViewModel.shared`.
+- Flujo: categorias y preguntas de MoneyGram.
+- Navegacion: va a `PaymentAccountsView(selectedFlow: .remittanceNew)`.
+- SDK: `getCategoryList()` y `getCategoryListDetail()`.
+
+### RemittanceRequestView
+- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittanceRequestView.swift`
+- Tipo: SwiftUI.
+- ViewModels: `RemittanceRequestViewModel` y `RemittanceViewModel.shared`.
+- Flujo: solicitar/remitir un enlace para que una persona envie una remesa.
+- SDK actual: no genera la solicitud via Use Case; obtiene empresas y URL desde `RemittanceViewModel`, y utiliza `BPDCoreLibAccount()` para la cuenta.
+- Observabilidad: `requestRemittance`.
+- NOT VERIFIED: no se hallo backend o Use Case que complete la operacion futura indicada por el TODO de `shareLink`.
+
+### RemittanceRequestInstructionView
+- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittanceRequestInstructionView.swift`
+- Tipo: SwiftUI.
+- Flujo: instrucciones para solicitar remesa.
+- Relacion SDK: indirecta a traves de `RemittanceRequestView`.
+
+### PaymentAccountsView
+- Ruta: `SSC-Container/Redesign/Utilities/BaseViews/PaymentAccountsView.swift`
+- Tipo: SwiftUI compartido.
+- ViewModel/estado: `PaymentSettings`, `RemittanceViewModel.shared`.
+- Flujo: seleccion de cuenta destino.
+- Navegacion: luego `PaymentConfirmationView`.
+- SDK: indirectamente entrega la cuenta al pago remittance.
+
+### PaymentConfirmationView
+- Ruta: `SSC-Container/Redesign/Features/Payment/Views/PaymentConfirmationView.swift`
+- Tipo: SwiftUI compartido.
+- Flujo: verificacion y comprobante.
+- SDK: recibe `paymentResponseModel` y `transactionStatus` de remittance.
+
+### TokenAuthenticationView
+- Ruta: `SSC-Container/Redesign/Features/Payment/Views/TokenAuthenticationView.swift`
+- Tipo: SwiftUI compartido.
+- Funcionalidad: autentica OTP y navega al comprobante.
+- SDK: usa el flujo OTP compartido legacy y `RemittanceViewModel`.
+
+## D. Inventario de ViewModels
+
+### RemittanceViewModel
+- Archivo: `SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceViewModel.swift`
+- Responsabilidad: estado global del flujo recibir remesa y adaptacion al SDK.
+- Inicializador: singleton, configura `useCaseModularized.eventDelegate = self`.
+- Use Cases:
+  - `RemittanceUseCase` (casi sin uso activo).
+  - `RemittancePaymentUseCase` (activo).
+- Delegados: implementa `RemittancePaymentUseCaseDelegate` y `RemittanceUseCaseDelegate`.
+- Estados publicados: `remittancePrepareResponse`, `paymentResponseModel`, `transactionStatus`, loading, exito, etc.
+- Metodos principales:
+  - `callPrepare()`
+  - `callPaymentService()`
+  - `getCategoryList()`
+  - `getOptionsForCategoryList()`
+  - `clearData()`
+  - `getRemittanceCompanies()`
+- Concurrencia: callbacks/delegados; no usa async/await para el Use Case legacy activo.
+- Loading: control manual global con `GlobalFunctions.addLoadingIndicator/removeLoadingIndicator`.
+- Navegacion: delegada a otras Views y, parcialmente, desde callbacks.
+- Ciclo de vida: singleton compartido, mantiene estado mas alla de una pantalla.
+- Riesgo: el estado global puede sobrevivir a abandono y el flag puede cambiar sin afectar una operacion ya iniciada.
+
+### RemittanceRequestViewModel
+- Archivo: `SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceRequestViewModel.swift`
+- Responsabilidad: solicitud de enlace para remesa.
+- Dependencias: `RemittanceViewModel.shared`, `BPDCoreLibAccount`, `FromAccountDisplayHelper`.
+- Estado: monto, descripcion, compania, moneda, cuenta, URL compartible.
+- Concurrencia: callbacks para Dinatrace y utilidades, sin Use Case remittance.
+- Dinatrace: `requestRemittance`.
+- NOT VERIFIED: el flujo de solicitud no usa los Use Cases remittance del SDK en el codigo hallado.
+
+### OTPViewModel
+- Archivo: `SSC-Container/Redesign/Features/Payment/Models/OTPViewModel.swift`
+- Responsabilidad: validacion OTP compartida y resolucion de flujos.
+- Depende de `BPDAuthenticateTokenOTPUserCase` y `RiskManagementUseCase`.
+- Recibe el resultado remittance y actualiza `RemittanceViewModel.paymentResponseModel`.
+- Dynatrace: `BPD-REMITTANCE-PAYMENT` con datos de estado.
+
+## E. Dependencias y navegacion
+
+VERIFIED: Punto de entrada:
+- Dashboard side menu: `openRemittanceFlow(selection:)`.
+- Si `isRedesignRemittanceEnabled` es true:
+  - "Recibir remesa" -> `RemittanceTrackingView`.
+  - "Solicitar remesa" -> `RemittanceRequestInstructionView`.
+- Si es false -> los ViewControllers legacy mediante `RemesasActivity1Controller`.
+
+VERIFIED: Flujo Payment:
+1. `RemittanceTrackingView` selecciona empresa y numero.
+2. Al terminar de editar el numero, `callPrepare()`.
+3. `RemittanceViewModel` construye `RemittancePrepareRequestModel`.
+4. Invoca `RemittancePaymentUseCase.preparePayment(model:)`.
+5. Callback `preparePaymentResult`.
+6. En success:
+   - actualiza `remittancePrepareResponse`;
+   - actualiza imports, moneda y pagador;
+   - marca `isRemittanceRequestSuccessfull`;
+   - la UI navega a disponibilidad.
+7. La View navega a categorias para MoneyGram o a seleccion de cuentas.
+8. `getCategoryList()` y `getCategoryListDetail()` cargan respuestas.
+9. La seleccion de cuenta continua a `PaymentConfirmationView`.
+10. `callPaymentService()` construye `BPDRemittancePaymentRequestModel`.
+11. Invoca `RemittancePaymentUseCase.payment(... )`.
+12. Callback `paymentResult`, luego OTP/bio/duplicado segun el SDK.
+
+VERIFIED: OTP legacy comparte `BPDAuthenticateTokenOTPUserCase`; la View recibe el resultado por el flujo `remittanceProcess` y lo coloca en `RemittanceViewModel.paymentResponseModel`.
+
+NOT VERIFIED: En el app no se hallaron continuaciones directas `proceedWithPayment()` ni metodos de Retry V2. El SDK legacy declara `proceedWithPayment()` y callbacks de token, pero el app no los invoca directamente.
+
+VERIFIED: Historical no tiene consumidor moderno hallado en el app. Los Use Cases existen en el SDK, pero no hay View, ViewModel o archivo app que los referencia.
+
+VERIFIED: Retry y Claim no tienen consumidores app hallados. Solo existen contratos SDK.
+
+## F. Matriz Legacy vs V2
+
+| Operacion | Metodo legacy | Metodo V2 | Input legacy | Input V2 | Output legacy | Output V2 | Diferencia | Consumidor |
 |---|---|---|---|---|---|---|---|---|
+| Prepare Payment | `RemittancePaymentUseCase.preparePayment(model:)` | `RemittancePaymentV2UseCase.preparePayment(model:)` | `RemittancePrepareRequestModel` | Igual | Callback `BPDResults<RemittancePrepareResponseModel>` | `async -> BPDResults<RemittancePrepareResponseModel>` | Callback vs async | App actual |
+| Remittance Prepare Direct | `remittancePrepare(model:)` | `remittancePrepare(model:)` | `RemittancePrepareRequestModel` | Igual | Callback `BPDResults<PrepareRemittanceOutput>` | `async -> BPDResults<PrepareRemittanceOutput>` | Callback vs async | No usado |
+| Get Remittance | `getRemittance(model:)` | `getRemittance(model:)` | `RemittanceGetRequestModel` | Igual | Callback | `async -> BPDResults<RemittanceGetResponseModel>` | Callback vs async | App actual no usa |
+| Categories | `getCategoryList()` | `getCategoryList()` | Ninguno | Ninguno | Callback | async | Callback vs async | App actual |
+| Category Detail | `getCategoryListDetail(model:)` | `getCategoryListDetail(model:)` | `RemittanceListDetailRequestModel` | Igual | Callback | async | Callback vs async | App actual |
+| Payment | `payment(model:amount:currencyFrom:)` | Igual | `BPDRemittancePaymentRequestModel`, Double, String | Igual | Callback `BPDResults<BPDRemittancePaymentResponseModel>` | `async -> BPDResults<PaymentOutputModel<BPDRemittancePaymentResponseModel>>` | Output envuelto y mayor representacion de eventos | App actual |
+| Duplicate Proceed | `proceedWithPayment()` | Igual | Ninguno | Ninguno | Callback | async `PaymentOutputModel` | State local en SQLite para V2 | No llamado directamente |
+| OTP | Legacy recibe via OTP compartido y `receiveTokenSignal` | `validateTokenAuthentication(token:)` | id/token segun framework legacy | String | Callback/flujo compuesto | async `PaymentOutputModel` | Migracion de metodo | App requiere adaptacion |
+| Biometria | Legacy delegado interno | `validateBiometricAuthentication(minutias:)` | Minutias | Igual | Flujo delegado | async | Migracion de metodo | No remittance especifico hallado |
+| Cleanup Payment | Legacy no expone metodo publico claro | `leavePaymentProcess()` | N/A | Ninguno | N/A | `BPDResult` async | Operacion V2 nueva | Futuro |
+| Historical | `RemittanceHistoricalUseCase.getRemittanceHistorical(model:)` | `RemittanceHistoryV2UseCase.getRemittanceHistorical(model:strategy:)` | `RemittanceHistoryRequestModel` | Igual + `DataAccessStrategy` | Callback `[RemittanceHistory]` | async `[RemittanceHistoryV2]` | Modelo independiente, estrategia local/remota | Sin app consumer |
+| Retry | `RemittanceRetryUseCase.retryRemittance(...)` | `RemittanceRetryV2UseCase.retryRemittance(...)` | `RemittanceRetryInput`, `RemittanceTransactionDataInput` | Igual | `BPDResults<RemittanceRetryOutput>` via delegate | async `BPDResults<PaymentOutputModel<RemittanceRetryOutputV2>>` | Modelo V2 y state SQLite | Sin app consumer |
+| Retry OTP | `callTokenNotifyRemittanceRetry(token:)` | Igual | String | String | Delegate | async | Callback vs async | Sin app consumer |
+| Retry Bio | `callBiometricNotifyRemittanceRetry(minutias:)` | Igual | Minutias | Igual | Delegate | async | Callback vs async | Sin app consumer |
+| Retry Cleanup | Legacy no expone limpieza | `leaveRetryProcess()` | N/A | Ninguno | N/A | async `BPDResult` | Operacion V2 nueva | Futuro |
+| Claim | `RemittanceClaimUseCase.setRemittanceClaim(model:)` | `RemittanceClaimV2UseCase.setRemittanceClaim(model:)` | `RemittanceClaimInput` | Igual | Callback `BPDResults<RemittanceClaimResponseModel>` | async | Callback vs async | Sin app consumer |
 
-Incluye:
+VERIFIED: Los nombres base son homogeneos, pero las firmas no son completamente homogeneas:
+- Payment V2 cambia el resultado a `PaymentOutputModel`.
+- Historical V2 agrega estrategia y cambia el modelo.
+- Retry V2 cambia output y agrega cleanup.
+- Payment V2 devuelve challenge/duplicate como eventos en el modelo de salida.
 
-- Operaciones de Payment.
-- Operaciones de Historical.
-- Operaciones de Retry.
-- Operaciones de Claim.
-- Continuaciones.
-- Cancelaciones.
-- Limpieza.
-- Manejo de errores.
+## G. Modelos y mapeos
 
-Identifica:
+VERIFIED: Modelos compartidos entre legacy y V2:
+- `RemittancePrepareRequestModel`
+- `RemittanceGetRequestModel`
+- `RemittanceListDetailRequestModel`
+- `BPDRemittancePaymentRequestModel`
+- `BPDRemittancePaymentResponseModel`
+- `RemittanceHistoryRequestModel`
+- `RemittanceRetryInput`
+- `RemittanceTransactionDataInput`
+- `RemittanceClaimInput`
+- `RemittanceClaimResponseModel`
 
-- Métodos equivalentes.
-- Métodos con nombres diferentes.
-- Métodos con firmas diferentes.
-- Diferencias de asincronía.
-- Diferencias de optionalidad.
-- Diferencias de modelos.
-- Diferencias de access modifiers.
-- Diferencias de errores.
-- Diferencias de comportamiento.
-- Operaciones sin equivalencia.
-- Operaciones que requieren adaptación.
+VERIFIED: Modelos propios de presentacion:
+- `RemittanceCategoryListModel`
+- `RemittanceRequestViewModel`
+- `RemittanceCurrency`
+- `ErrorPopupDetails`
+- `PaymentConfirmationData`
 
-Verifica si la homogeneidad buscada durante la modernización del SDK permite mantener las Views existentes.
+VERIFIED: Modelos independientes V2:
+- `RemittanceHistoryV2`
+- `RemittanceHistoryMainInfoV2`
+- `RemittanceHistoryOtherInfoV2`
+- `RemittanceTRXInfoV2`
+- `RemittanceRetryOutputV2`
+- `RemittanceRetryTransactionOutputV2`
+- `RemittancePaymentV2PendingPayload`
+- `RemittanceV2HistorySQLiteModel`
 
-No declares equivalencia solamente porque dos métodos tienen nombres similares.
+PROPOSED: Mantener `RemittanceViewModel` acotado a modelos propios de presentacion y mapear los resultados de ambos SDK a esos modelos seria el menor impacto sobre las Views. El mapeo debe vivir en el componente de integracion, no dentro de las Views.
 
-## 15. Investigación de modelos utilizados por la aplicación
+HIGH: V2 usa SQLite propio y payloads pendientes independientes. Si la flag cambia durante una operacion pendiente, Legacy y V2 pueden tener estados incompatibles. El rollback no debe reenviar ni continuar el payload Legacy con V2.
 
-Identifica todos los modelos legacy consumidos directamente por la aplicación.
+## H. Investigacion de Unleash
 
-Clasifícalos según su utilización:
+VERIFIED: La evaluacion real viene de `BPDCoreLibrary.UnleashManager.shared`.
+- API sincrona: `isFeatureEnabled(featureName:) -> Bool`.
+- API callback: `isFeatureEnabled(featureName:_:)`.
+- Variants: `getFeatureVariant(for:_:)`.
+- Multiples: `areFeaturesEnabled(_:)`.
 
-- Estado de ViewModel.
-- Parámetros de navegación.
-- Modelos de presentación.
-- Inputs de Use Cases.
-- Outputs de Use Cases.
-- Modelos de autenticación.
-- Modelos de comprobantes.
-- Modelos de histórico.
-- Modelos compartidos.
+VERIFIED: El app centraliza helpers en:
+- `SSC-Container/Redesign/Utilities/Helpers/Unleash/UnleashKeys.swift`
+- `SSC-Container/Redesign/Utilities/Helpers/Unleash/UnleashHelper.swift`
+- `SSC-Container/Redesign/Utilities/Helpers/Unleash/FeatureConfigManager.swift`
 
-Determina cuáles poseen un equivalente independiente dentro de V2.
+VERIFIED: Las claves se declaran en `UnleashKeys.shared`.
+- `remittanceCompanies = "remittanceList"`
+- `redesignedRemittance = "redesignedRemittance"`
+- `remittanceRequest = "remittanceRequest"`
 
-Identifica modelos externos al módulo que ambas implementaciones reutilizan.
+VERIFIED: Las evaluaciones existentes ocurren principalmente en ViewModels/Views/Navigation y no dentro de una unica Factory remittance.
 
-Determina qué Views reciben directamente modelos del SDK y cuáles utilizan modelos propios de presentación.
+VERIFIED: `FeatureConfigManager` obtiene payloads por familia pre/post login y los conserva en memoria. Sin embargo, no contiene una clave remittance V2.
 
-Evalúa dónde será necesario realizar mapeos para que una misma View pueda funcionar con ambas implementaciones.
+VERIFIED: `UnleashManager` inicia desde el SDK; el app no contiene configuracion remota de nombres o rollout.
 
-Evita proponer que los modelos propios de V2 dependan nuevamente de modelos legacy.
+NOT VERIFIED:
+- No se pudo demostrar el comportamiento exacto sin conexion.
+- No se pudo verificar el contexto remoto completo.
+- No se pudo consultar la configuracion real de Unleash.
+- No se pudo verificar stickiness, porcentaje o variantes remotas.
 
-Identifica posibles dependencias que impedirían eliminar Legacy posteriormente.
+INFERRED: El SDK mantiene estado de actualizacion y cache local, como lo muestran los modelos Realm/Storage y las notificaciones de actualizacion. Pero el fallback por flag inexistente depende del cliente y no esta confirmado remoto.
 
-## 16. Investigación de migraciones similares
+## I. Feature Flag temporal
 
-Busca módulos de la aplicación que actualmente tengan:
+PROPOSED: Declarar la decision temporal en `UnleashKeys` como una propiedad candidata, por ejemplo `remittancePaymentV2`, con el valor exacto determinado por nomenclatura posterior. No se puede declarar un nombre definitivo sin evidencia remota.
 
-- Una implementación legacy.
-- Una implementación V2.
-- Feature Flags para seleccionar implementaciones.
-- Adaptaciones de callbacks a async/await.
-- ViewModels compatibles con diferentes Use Cases.
-- Migraciones progresivas.
-- Estrategias de rollback.
-- Instrumentación diferenciada mediante Dynatrace.
+PROPOSED: El componente mas adecuado seria una propiedad central en `RemittanceViewModel` o un helper app centralizado que encapsule `UnleashHelper`. No distribuir `true` en las Views.
 
-Investiga especialmente los consumidores de:
+PROPOSED: Primera etapa:
+- Retornar `true` localmente temporalmente.
+- Al registrar la flag, sustituir el retorno por `UnleashHelper.shared.isFeatureEnabled(key:)`.
+- Mantener la evaluacion una sola vez al inicio de `RemittancePaymentV2UseCase` selection.
 
-- CreditCardWithrawalUseCase.
-- LoanPaymentV2.
-- TerritorialDivisionUseCase.
+CRITICAL: El flujo financiero debe fijar la implementacion una sola vez y no reevaluarla en cada callback. En caso de actualizacion de Unleash durante OTP/duplicado, continuar con la instancia y el estado asociados a la operacion original.
 
-Busca otros módulos modernos que resulten más relevantes.
+RISK: Un true temporal sin rollout permite V2 de forma incondicional. Debe desactivarse antes de salir de canary si V2 no esta publicada en el framework integrado.
 
-Para cada referencia encontrada, identifica:
+## J. Investigacion Dynatrace
 
-- Archivo.
-- Ruta.
-- Patrón utilizado.
-- Forma de seleccionar la implementación.
-- Lugar donde se evalúa la Feature Flag.
-- Manejo de dependencias.
-- Manejo de modelos.
-- Manejo de asincronía.
-- Manejo de errores.
-- Instrumentación.
-- Ventajas.
-- Limitaciones.
-- Aplicabilidad a RemittancePaymentV2.
+VERIFIED: La app usa `DynatraceHelper` y `DTXAction.enter`.
+- `setAction(actionName:)`
+- `setActionWithMultipleValues(actionName:values:)`
+- `setDynatraceActionWithNameAndData(actionName:data:)`
 
-La implementación futura deberá reutilizar patrones existentes siempre que sean adecuados.
+VERIFIED: Tags remittance actuales:
+- `PUNTO DE ENTRADA REMESAS_BURGER MENU`
+- `CONSULTA REMESA`
+- `ACEPTA REMESA`
+- `CAMBIO DIVISAS REMESA`
+- `CAMBIO DE DIVISA REMESA EXITOSO`
+- `CAMBIO DIVISA REMESA FALLIDO`
+- `REMITTANCE ACCEPTANCE`
+- `BPD-REMITTANCE-PAYMENT`
+- `REMESA BPD PAGADA Y DEPOSITADA`
+- `REMESA BPD PAGADA SIN DEPÓSITO`
+- `REMESA BPD PAGO FALLIDO`
+- `COMPROBANTE REMESA`
+- `SELECCION CUENTA DOP`
+- `SELECCION CUENTA USD`
+- `SELECCION CUENTA EUR`
+- `SOLICITUD-REMESA`
 
-## 17. Investigación de Unleash
+VERIFIED: Ubicacion: los nombres estan centralizados en `DynatraceActions.RemittanceFlow` dentro de `DynatraceHelper.swift` desde lineas 958 aprox.
 
-Realiza una búsqueda exhaustiva de la infraestructura de Feature Flags existente.
+VERIFIED: El SDK V2 instrumenta sus Use Cases con `DynatraceMonitor.trackAction`, utilizando endpoints de `EndpointConstants`. Ejemplo: `preparePayment`, `payment`, `leavePaymentProcess`, Retry y Claim.
 
-Identifica referencias a:
+CRITICAL: La app tambien reporta tags remittance en ViewModel/Views y el SDK reporta acciones de infraestructura. Puede haber doble reporte de la misma operacion.
 
-- Unleash.
-- Feature Flags.
-- Feature Toggles.
-- FeatureFlagManager.
-- UnleashManager.
-- UnleashClient.
-- isEnabled.
-- FeatureFlag.
-- FeatureToggle.
-- Remote configuration.
-- Variants.
-- Rollout.
-- Flags relacionadas con versiones V2.
+PROPOSED: Distinguir la implementacion mediante nombres o atributos existentes en Dynatrace, solo despues de contar con nombres aprobados. Candidatos respaldados:
+- una accion de entrada con atributo `implementation=legacy|v2`;
+- una variante/valor reportado junto con los tags existentes.
 
-Los nombres anteriores son términos orientativos de búsqueda.
+No se recomienda inventar nombres nuevos ni asumir que un tag existe en el portal.
 
-Utiliza los nombres reales encontrados.
+## K. Referencias de migraciones similares
 
-Determina:
+VERIFIED: Hay un patron fuerte de coexistencia en `SoftTokenProviding.swift`:
+- flag selecciona Keycloak/RSA;
+- se pinnea el proveedor instalado;
+- un origen legacy se conserva;
+- Dynatrace recibe `token_source`, `token_origin` y `token_flag_value`.
 
-- Dónde se inicializa Unleash.
-- Cómo se configura.
-- Cómo se evalúan las flags.
-- Cómo se registran sus nombres.
-- Cómo se administran los valores predeterminados.
-- Cómo se inyectan las dependencias.
-- Cómo se almacenan las configuraciones.
-- Cómo se actualizan.
-- Cómo se manejan errores.
-- Cómo se comporta sin conexión.
-- Cómo se comporta antes de inicializarse.
-- Cómo se comporta cuando una flag no existe.
-- Cómo se comporta cuando una flag no puede evaluarse.
+PROPOSED: Aplicar la idea de "seleccion fijada" a remittance. Esto evita que OTP/continuacion cambie de implementation ante una modificacion de la flag.
 
-Identifica la responsabilidad exacta de cada componente.
+VERIFIED: Los flujos payment nuevos usan `Task`, `@MainActor`, handlers y un router; por ejemplo:
+- `UnifiedPaymentViewModel`
+- `ExpressExecutionHandler`
+- `OtherBankExpressExecutionHandler`
+- `SavedBeneficiaryListViewModel`
 
-No consultes ni modifiques configuraciones remotas reales de Unleash.
+VERIFIED: `PaymentExecutionHandler.active` permite callbacks legacy conservar el handler actual. Es un ejemplo de adaptacion UI por flujo, pero no debe copiarse sin necesidad.
 
-## 18. Evaluación de Feature Flags existentes
+NOT VERIFIED: No se encontro implementacion app con nombre `CreditCardWithrawalUseCase`, `LoanPaymentV2` o `TerritorialDivisionUseCase`. `TerritorialDivisionUseCase` existe en el SDK local como `AsyncStream` moderno.
 
-Selecciona ejemplos reales de flags que controlen funcionalidades o migraciones.
+## L. Alternativas de integracion
 
-Para cada ejemplo registra:
+### Alternativa A: Seleccion en RemittanceViewModel
+- Ventajas: alcance minimo, reuse directo de Views, estado existente centralizado.
+- Desventajas: singleton y delegates legacy pueden dificultar testabilidad.
+- Conclusion: viable si se agrega una seleccion fijada y adaptadores pequenos.
 
-| Flag | Archivo de declaración | Lugar de evaluación | Valor predeterminado | Consumidor | Comportamiento |
+### Alternativa B: Factory
+- Ventajas: centraliza construccion, testing e implementacion.
+- Desventajas: no existe una Factory remittance actual.
+- Conclusion: crear una pequena factory solo si ya se necesita testear ambas implementaciones.
+
+### Alternativa C: Duplicar Views/ViewModels
+- Ventajas: aislamiento.
+- Desventajas: navegacion, modelos y Dynatrace duplicados.
+- Conclusion: no recomendada.
+
+### Alternativa D: Seleccion dentro de cada View
+- Ventajas: ningun componente nuevo.
+- Desventajas: evaluacion distribuida, riesgo de inconsistencia en OTP/pago.
+- Conclusion: no recomendada.
+
+RECOMENDADA: Adaptacion centralizada en `RemittanceViewModel` o en un componente pequeno de seleccion, conservando las Views existentes y guardando la implementacion activa por flujo.
+
+## M. Matriz de archivos potencialmente afectados
+
+| Archivo | Ruta | Responsabilidad | Dependencia legacy | Adaptacion futura | Impacto |
 |---|---|---|---|---|---|
-
-Analiza especialmente aquellas flags que seleccionan entre implementaciones anteriores y modernas.
-
-Determina si las flags se evalúan:
-
-- Dentro de Views.
-- Dentro de ViewModels.
-- Dentro de Coordinators.
-- Dentro de Factories.
-- Dentro de servicios.
-- Durante la inicialización.
-- Durante cada operación.
-- Mediante propiedades computadas.
-- Mediante estados observables.
-
-Identifica el patrón predominante y sus excepciones.
-
-No inventes una nueva infraestructura de Feature Flags.
-
-## 19. Investigación del rollout progresivo
-
-Analiza cómo la aplicación proporciona contexto a Unleash.
-
-Identifica, cuando esté disponible:
-
-- Identificador de usuario.
-- Identificador de sesión.
-- Identificador de dispositivo.
-- Contexto de aplicación.
-- Versión.
-- Ambiente.
-- Segmentación.
-- Stickiness.
-- Variants.
-- Actualización de flags.
-
-No expongas valores reales, identificadores personales, tokens ni credenciales.
-
-Determina si el contexto existente permite una asignación estable durante un rollout progresivo.
-
-Identifica si la selección puede cambiar:
-
-- Durante una sesión.
-- Durante una navegación.
-- Después de actualizar las flags.
-- Después de iniciar sesión.
-- Después de cerrar sesión.
-- Durante una operación financiera.
-
-Diferencia lo que puede comprobarse mediante código de lo que depende de la configuración remota de Unleash.
-
-No inventes configuraciones de rollout que todavía no existen.
-
-## 20. Feature Flag temporal de RemittancePaymentV2
-
-Investiga cuál sería la ubicación más adecuada para declarar posteriormente una flag propia de la aplicación que seleccione entre Legacy y V2.
-
-La decisión funcional ya está definida:
-
-- true seleccionará V2.
-- false seleccionará Legacy.
-- Inicialmente devolverá true de manera temporal.
-- Posteriormente utilizará la evaluación dinámica de Unleash.
-
-Identifica:
-
-- Archivo donde debería declararse.
-- Tipo de declaración utilizado por el proyecto.
-- Convención de nombres.
-- Nombre candidato siguiendo las convenciones existentes.
-- Lugar donde debería evaluarse.
-- Componentes consumidores.
-- Forma de sustituir el true temporal por el valor dinámico.
-- Impacto sobre los consumidores.
-- Posibilidad de reutilizar la infraestructura actual.
-
-La futura sustitución del valor temporal debe estar centralizada.
-
-No queremos distribuir valores true hardcodeados en múltiples Views o ViewModels.
-
-No queremos introducir múltiples Feature Flags para una misma decisión sin justificación.
-
-Evalúa si una única flag puede controlar coherentemente Payment, Historical, Retry y Claim.
-
-Identifica los riesgos de activar V2 incondicionalmente si la implementación temporal llegara a producción antes de registrar la flag.
-
-No implementes todavía la declaración.
-
-## 21. Consistencia de la selección durante operaciones financieras
-
-Este apartado es especialmente importante.
-
-Investiga cómo garantizar que una operación financiera iniciada mediante una implementación continúe utilizando esa misma implementación hasta su finalización.
-
-Analiza escenarios como:
-
-- El usuario comienza un pago mediante V2.
-- Unleash actualiza la flag.
-- El usuario recibe un desafío OTP.
-- El usuario confirma una operación duplicada.
-- El usuario completa la autenticación biométrica.
-- El usuario continúa una operación pendiente.
-- El usuario abandona el flujo.
-- El usuario vuelve al histórico.
-- El usuario inicia un Retry.
-
-Determina si una evaluación dinámica de la flag en cada método podría provocar que una operación comenzara en V2 y continuara en Legacy, o viceversa.
-
-Identifica dónde existe actualmente un ciclo de vida apropiado para conservar la selección del flujo.
-
-Analiza:
-
-- ViewModel.
-- Coordinator.
-- Instancia de Use Case.
-- Contexto transaccional existente.
-- Navegación.
-- Sesión.
-- Estado pendiente.
-
-Identifica el mecanismo existente más apropiado.
-
-No propongas automáticamente un nuevo manager o contexto global.
-
-No implementes fallback automático hacia Legacy cuando V2 devuelve un error financiero.
-
-Un rollback mediante Feature Flag no debe provocar que una operación financiera incierta se vuelva a ejecutar utilizando otra implementación.
-
-Determina cómo deberían tratarse las operaciones en curso cuando se desactiva V2.
-
-## 22. Investigación de homogeneidad de Views y ViewModels
-
-El objetivo futuro es evitar duplicar innecesariamente toda la interfaz gráfica.
-
-Analiza si las Views existentes pueden permanecer intactas utilizando ViewModels capaces de consumir ambos flujos.
-
-Identifica qué componentes podrían:
-
-- Permanecer sin modificaciones.
-- Reutilizarse directamente.
-- Requerir una adaptación mínima.
-- Requerir mapeos.
-- Requerir cambios de asincronía.
-- Requerir cambios de estado.
-- Requerir cambios de navegación.
-- Requerir una separación justificada.
-
-Evalúa los patrones existentes para seleccionar implementaciones.
-
-Considera, únicamente como alternativas de análisis:
-
-- Selección dentro del ViewModel.
-- Selección durante la inicialización.
-- Selección mediante Factory existente.
-- Selección mediante Coordinator.
-- Adaptación mediante contratos existentes.
-- Adaptación mediante un componente pequeño y específico, si realmente es necesario.
-
-Compara las alternativas según:
-
-- Consistencia con el proyecto.
-- Cantidad de archivos afectados.
-- Duplicación de código.
-- Facilidad de pruebas.
-- Riesgo financiero.
-- Facilidad de rollback.
-- Facilidad de eliminar Legacy.
-- Complejidad.
-- Mantenibilidad.
-
-No implementes ninguna alternativa.
-
-No propongas duplicar todas las Views y ViewModels como primera opción.
-
-Tampoco fuerces una abstracción compartida si los contratos son incompatibles y la adaptación introduciría riesgos.
-
-## 23. Investigación de asincronía y estados de presentación
-
-Analiza las diferencias entre el consumo legacy mediante delegates y callbacks y el consumo V2 mediante async/await y AsyncStream.
-
-Identifica:
-
-- Métodos que deberán convertirse en operaciones asíncronas.
-- Lugares donde se crean Tasks.
-- Gestión del ciclo de vida de Tasks.
-- Cancelación.
-- MainActor.
-- Actualización de propiedades observables.
-- Loading.
-- Prevención de múltiples pulsaciones.
-- Manejo de resultados simultáneos.
-- Retención de objetos.
-- Capturas de self.
-- Liberación de ViewModels.
-- Gestión de delegates legacy.
-
-Determina cómo mantener un comportamiento homogéneo de la interfaz gráfica independientemente del Use Case seleccionado.
-
-Identifica riesgos como:
-
-- Loading que no finaliza.
-- Alertas duplicadas.
-- Navegación duplicada.
-- Resultados recibidos después de abandonar una pantalla.
-- Actualizaciones fuera del MainActor.
-- Operaciones ejecutadas múltiples veces.
-- Streams que permanecen activos.
-- Delegates que continúan notificando después de finalizar el flujo.
-
-No realices correcciones durante esta investigación.
-
-## 24. Investigación de Dynatrace
-
-Realiza una búsqueda exhaustiva de la implementación de Dynatrace dentro de la aplicación y de los módulos relacionados con remesas.
-
-Identifica:
-
-- Dynatrace.
-- DynatraceMonitor.
-- DynatraceContext.
-- DynatraceUtils.
-- NetworkReporterDynatraceManager.
-- trackAction.
-- User actions.
-- Action names.
-- Tags.
-- Attributes.
-- Eventos.
-- Reporte de errores.
-- Reporte de valores.
-- Identificadores de operaciones.
-- Cierre de acciones.
-- Contexto de sesión.
-- Correlación de eventos.
-
-Los nombres anteriores son referencias orientativas.
-
-Utiliza las APIs y símbolos reales encontrados.
-
-Diferencia la instrumentación de la aplicación de la instrumentación interna del SDK.
-
-Determina qué acciones son creadas por cada capa y cómo se relacionan.
-
-No agregues instrumentación durante esta investigación.
-
-## 25. Inventario de Dynatrace en remesas
-
-Inspecciona específicamente los módulos y pantallas relacionados con remesas.
-
-Identifica todos los tags, nombres de acciones y eventos existentes.
-
-Para cada uno registra:
-
-| Nombre exacto | Tipo | Archivo | Método | Momento de ejecución | Flujo | Información reportada |
-|---|---|---|---|---|---|---|
-
-Incluye, cuando existan:
-
-- Entrada al módulo.
-- Entrada a pantallas.
-- Inicio de operaciones.
-- Preparación.
-- Consulta de remesas.
-- Histórico.
-- Selección de cuentas.
-- Confirmación.
-- Autenticación.
-- OTP.
-- Biometría.
-- Pago.
-- Retry.
-- Claim.
-- Errores.
-- Cancelación.
-- Finalización.
-- Comprobantes.
-
-Registra los nombres exactamente como están implementados.
-
-No inventes nombres.
-
-No inventes tags.
-
-No inventes eventos.
-
-No inventes APIs de Dynatrace.
-
-Identifica también dónde se centralizan los nombres y constantes utilizados.
-
-## 26. Convenciones de instrumentación
-
-Investiga cómo se nombran las acciones y tags en el proyecto.
-
-Determina:
-
-- Prefijos.
-- Sufijos.
-- Nombres de módulos.
-- Nombres de pantallas.
-- Nombres de operaciones.
-- Convenciones para V2.
-- Convenciones para errores.
-- Uso de constantes.
-- Uso de enumeraciones.
-- Uso de strings.
-- Uso de contextos.
-- Inicio de acciones.
-- Finalización de acciones.
-- Reporte de resultados.
-- Reporte de errores.
-
-Busca ejemplos de módulos que ya distingan entre una implementación legacy y una moderna.
-
-Identifica cómo se implementó esa diferenciación.
-
-El objetivo futuro es adaptar los mecanismos existentes al nombre correcto de RemittancePaymentV2.
-
-No queremos introducir una nueva infraestructura de observabilidad.
-
-## 27. Diferenciación entre Legacy y V2 mediante Dynatrace
-
-Analiza cómo podríamos identificar qué implementación está utilizando el usuario.
-
-La futura instrumentación debe permitir determinar:
-
-- Si el usuario entró al módulo legacy.
-- Si el usuario entró al módulo V2.
-- Qué implementación ejecutó una operación.
-- Qué implementación produjo un error.
-- Qué implementación completó un flujo.
-- Qué implementación inició una autenticación.
-- Qué implementación realizó una continuación.
-
-Identifica si el proyecto utiliza actualmente:
-
-- Nombres de acciones diferenciados.
-- Tags existentes.
-- Atributos.
-- Contextos.
-- Variantes.
-- Nombres de Use Cases.
-- Nombres de módulos.
-- Otros mecanismos soportados por la infraestructura existente.
-
-Determina cuál de estos mecanismos es consistente con el proyecto.
-
-Presenta candidatos de adaptación únicamente cuando estén respaldados por ejemplos reales.
-
-Para cada candidato incluye:
-
-- Instrumentación original.
-- Archivo de referencia.
-- Convención utilizada.
-- Adaptación propuesta.
-- Lugar de instrumentación.
-- Justificación.
-
-No inventes nuevas categorías de tags.
-
-No propongas nombres definitivos sin evidencia suficiente.
-
-No modifiques el comportamiento de Dynatrace.
-
-## 28. Observabilidad durante el rollout
-
-Investiga si la instrumentación existente permitiría comparar el comportamiento de Legacy y V2 durante una activación progresiva.
-
-Determina qué información podría obtenerse mediante las acciones y eventos actuales:
-
-- Cantidad de entradas al módulo.
-- Cantidad de operaciones iniciadas.
-- Cantidad de operaciones finalizadas.
-- Errores funcionales.
-- Errores de networking.
-- Errores de autenticación.
-- Errores de persistencia.
-- Cancelaciones.
-- Duración de operaciones.
-- Resultados financieros reportados.
-- Diferencias entre implementaciones.
-
-Identifica cuáles de estas métricas pueden obtenerse realmente con la instrumentación actual y cuáles requieren validación adicional.
-
-No asumas que un tag automáticamente genera una métrica disponible en Dynatrace.
-
-Identifica si la información reportada permite distinguir errores del SDK de errores de la aplicación.
-
-Analiza cómo evitar reportar dos veces un mismo error debido a instrumentación simultánea en la aplicación y el SDK.
-
-## 29. Seguridad y privacidad de la instrumentación
-
-Inspecciona qué información se envía actualmente a Dynatrace.
-
-Identifica mecanismos existentes de protección de información sensible.
-
-Verifica que una futura diferenciación entre Legacy y V2 no requiera reportar:
-
-- Números de cuenta.
-- Identificadores de remesas sensibles.
-- Información personal.
-- OTP.
-- Tokens.
-- Información biométrica.
-- Credenciales.
-- Payloads financieros completos.
-- Cookies.
-- Identificadores de sesión sensibles.
-
-No incluyas valores reales en el informe.
-
-Si identificas riesgos en la instrumentación actual, repórtalos de manera separada sin modificar el código.
-
-## 30. Investigación de pruebas existentes en la aplicación
-
-Identifica las pruebas relacionadas con:
-
-- Views de remesas.
-- ViewModels.
-- Coordinators.
-- Navegación.
-- Feature Flags.
-- Unleash.
-- Dynatrace.
-- Autenticación.
-- Payment.
-- Historical.
-- Retry.
-- Claim.
-
-Determina:
-
-- Ubicación.
-- Framework.
-- Mocks existentes.
-- Fixtures.
-- Dependencias inyectables.
-- Pruebas de selección de funcionalidades.
-- Pruebas de migraciones similares.
-- Pruebas asíncronas.
-- Pruebas de navegación.
-- Pruebas de errores.
-
-Identifica qué pruebas deberán actualizarse posteriormente.
-
-Identifica qué escenarios nuevos serán necesarios para validar ambos flujos.
-
-No crees ni modifiques pruebas.
-
-## 31. Identificación de riesgos y compatibilidad
-
-Identifica posibles incompatibilidades relacionadas con:
-
-- Contratos públicos.
-- Modelos.
-- Inicializadores.
-- Access modifiers.
-- Delegates.
-- Callbacks.
-- Async/await.
-- AsyncStream.
-- Autenticación.
-- Navegación.
-- Estados financieros.
-- Persistencia.
-- Sesiones.
-- Feature Flags.
-- Rollout.
-- Dynatrace.
-- Concurrencia.
-- Cancelación.
-- Dependencias compartidas.
-- Compatibilidad con versiones de iOS.
-- Integración y distribución del SDK.
-
-Presta especial atención a cualquier diferencia que impida sustituir Legacy por V2 sin modificar las Views.
-
-No ocultes incompatibilidades para presentar una migración aparentemente sencilla.
-
-Clasifica los hallazgos según:
-
-- Critical.
-- High.
-- Medium.
-- Low.
-
-Justifica la clasificación mediante el impacto real.
-
-## 32. Matriz de archivos afectados
-
-Construye una matriz de archivos que potencialmente deberán modificarse durante la implementación futura.
-
-| Archivo | Ruta | Responsabilidad actual | Dependencia legacy | Adaptación requerida | Impacto | Justificación |
-|---|---|---|---|---|---|---|
-
-Clasifica cada archivo como:
-
-- Sin cambios.
-- Adaptación mínima.
-- Adaptación moderada.
-- Adaptación significativa.
-- Nuevo archivo potencialmente necesario.
-- Pendiente de investigación.
-
-Diferencia los archivos propios de remesas de los archivos compartidos.
-
-No asumas que todos los archivos identificados deberán modificarse.
-
-El objetivo es minimizar el alcance de la futura integración.
-
-## 33. Propuesta de integración basada en evidencia
-
-Después de completar la investigación, presenta una propuesta conceptual de integración.
-
-La propuesta deberá explicar:
-
-- Dónde se declararía la Feature Flag temporal.
-- Dónde se evaluaría.
-- Cómo se seleccionaría Legacy o V2.
-- Cómo se conservaría esa selección durante una operación financiera.
-- Cómo se reutilizarían las Views.
-- Cómo se adaptarían los ViewModels.
-- Cómo se resolverían las diferencias entre modelos.
-- Cómo se gestionarían delegates y async/await.
-- Cómo se consumiría AsyncStream.
-- Cómo se mantendría la navegación.
-- Cómo se diferenciarían los flujos mediante Dynatrace.
-- Cómo se realizaría el rollback.
-- Cómo se eliminaría Legacy posteriormente.
-
-Fundamenta cada decisión en archivos y patrones reales del proyecto.
-
-No generes código de implementación.
-
-No crees estructuras definitivas sin evidencia.
-
-No introduzcas patrones nuevos si existe una solución equivalente en el proyecto.
-
-## 34. Validación conceptual de escenarios
-
-Analiza cómo debería comportarse la futura integración en los siguientes escenarios:
-
-### Feature Flag
-
-- Flag temporal en true.
-- Flag en false.
-- Flag dinámica en true.
-- Flag dinámica en false.
-- Flag inexistente.
-- Unleash no inicializado.
-- Unleash sin conexión.
-- Error durante la evaluación.
-- Actualización de flag durante una navegación.
-- Actualización de flag durante una operación financiera.
-
-### Payment
-
-- Pago exitoso mediante Legacy.
-- Pago exitoso mediante V2.
-- Error mediante Legacy.
-- Error mediante V2.
-- Duplicado.
-- OTP.
-- Biometría.
-- Continuación.
-- Cancelación.
-- Resultado financiero incierto.
-
-### Historical
-
-- Consulta mediante Legacy.
-- Consulta mediante V2.
-- Información local.
-- Información remota.
-- Múltiples emisiones.
-- Error.
-- Cancelación.
-- Navegación hacia Retry o Claim.
-
-### Retry y Claim
-
-- Ejecución mediante Legacy.
-- Ejecución mediante V2.
-- Error.
-- Autenticación cuando corresponda.
-- Finalización.
-- Navegación posterior.
-
-### Dynatrace
-
-- Identificación de entrada a Legacy.
-- Identificación de entrada a V2.
-- Identificación de operaciones.
-- Identificación de errores.
-- Ausencia de eventos duplicados.
-- Correlación con el flujo seleccionado.
-
-Para cada escenario identifica qué componentes participarían y qué aspectos requieren validación futura.
-
-No ejecutes operaciones reales.
-
-## 35. Informe final obligatorio
-
-Entrega un informe exhaustivo directamente en el chat, en español.
-
-El informe debe proporcionar suficiente contexto para que posteriormente podamos construir un prompt de implementación sin repetir toda la investigación.
-
-Organiza el informe de la siguiente manera:
-
-### A. Resumen ejecutivo
-
-- Arquitectura de la aplicación.
-- Forma actual de consumo del SDK.
-- Estado de los módulos de remesas.
-- Compatibilidad general con V2.
-- Principales riesgos.
-- Patrón recomendado de integración.
-
-### B. Árbol de archivos
-
-Presenta la estructura real de los archivos relacionados con remesas.
-
-Incluye Views, ViewModels, Coordinators, modelos y componentes dependientes.
-
-### C. Inventario de Views
-
-Presenta todas las Views y sus dependencias.
-
-### D. Inventario de ViewModels
-
-Presenta sus contratos, responsabilidades, dependencias y métodos relevantes.
-
-### E. Dependencias y navegación
-
-Reconstruye los cuatro flujos completos.
-
-### F. Matriz Legacy vs. V2
-
-Presenta la equivalencia de operaciones, inputs, outputs, errores y continuaciones.
-
-### G. Modelos y mapeos
-
-Identifica los modelos compartidos, propios y aquellos que requieren adaptación.
-
-### H. Investigación de Unleash
-
-Incluye:
-
-- Infraestructura real.
-- Inicialización.
-- Evaluación.
-- Valores predeterminados.
-- Convenciones.
-- Flags existentes.
-- Ejemplos de migraciones.
-- Rollout.
-- Stickiness.
-- Actualización.
-- Limitaciones.
-
-### I. Feature Flag temporal
-
-Presenta:
-
-- Ubicación candidata.
-- Nombre candidato.
-- Convención de referencia.
-- Lugar de evaluación.
-- Comportamiento temporal.
-- Sustitución futura por Unleash.
-- Conservación de la selección durante operaciones.
-- Riesgos de producción.
-
-### J. Investigación de Dynatrace
-
-Incluye:
-
-- Infraestructura.
-- APIs reales.
-- Tags existentes.
-- Nombres de acciones.
-- Archivos.
-- Convenciones.
-- Eventos de remesas.
-- Errores.
-- Correlación.
-- Diferenciación Legacy/V2.
-
-### K. Referencias de migraciones similares
-
-Presenta los módulos que sirven como referencia y explica por qué.
-
-### L. Alternativas de integración
-
-Compara las alternativas encontradas y justifica la más consistente con el proyecto.
-
-### M. Matriz de archivos potencialmente afectados
-
-Incluye rutas exactas y justificación individual.
-
-### N. Pruebas existentes y futuras
-
-Identifica las pruebas disponibles y los escenarios que deberán agregarse posteriormente.
-
-### O. Riesgos e incompatibilidades
-
-Presenta los riesgos, evidencia, impacto y posibles soluciones conceptuales.
-
-### P. Propuesta de fases futuras
-
-Define un orden razonable para la implementación posterior, sin ejecutarla.
-
-### Q. Información pendiente
-
-Identifica aquello que no pudo verificarse mediante el código disponible.
-
-### R. Evidencia de investigación
-
-Incluye:
-
-- Rutas exactas.
-- Nombres reales de símbolos.
-- Firmas relevantes.
-- Números de línea.
-- Fragmentos pequeños de código cuando sean necesarios.
-- Referencias cruzadas.
-- Estado inicial del working tree.
-- Estado final del working tree.
-
-## 36. Reglas sobre la evidencia
-
-Cada conclusión relevante debe estar respaldada por código existente.
-
-Diferencia explícitamente entre:
-
-- VERIFIED: confirmado mediante código.
-- INFERRED: deducido a partir del código.
-- PROPOSED: alternativa conceptual para una futura implementación.
-- NOT VERIFIED: no pudo comprobarse.
-- BLOCKED: falta información o acceso necesario.
-
-No inventes archivos.
-
-No inventes métodos.
-
-No inventes Feature Flags.
-
-No inventes tags.
-
-No inventes nombres de acciones.
-
-No inventes configuraciones de Unleash.
-
-No inventes comportamientos del backend.
-
-No inventes resultados de pruebas.
-
-Si la aplicación no contiene acceso al código fuente completo del SDK, utiliza las interfaces públicas disponibles y documenta la limitación.
-
-Si existe una incompatibilidad entre el SDK local y la versión integrada en la aplicación, identifícala.
-
-## 37. Instrucción final
-
-Comienza exclusivamente con la investigación.
-
-Inspecciona la aplicación, sus consumidores de RemittancePayment legacy, los contratos disponibles de RemittancePaymentV2, la infraestructura de Unleash y la instrumentación existente de Dynatrace.
-
-Reconstruye los flujos completos de Payment, Historical, Retry y Claim.
-
-Identifica todas las Views, ViewModels y dependencias relacionadas.
-
-Determina cómo ambas implementaciones podrían coexistir utilizando la misma interfaz gráfica cuando sea viable.
-
-Identifica el mecanismo existente más apropiado para introducir posteriormente una Feature Flag temporal centralizada que inicialmente devuelva true.
-
-Analiza cómo sustituir ese valor por la evaluación dinámica de Unleash cuando la flag sea registrada.
-
-Investiga cómo diferenciar Legacy y V2 mediante los mecanismos de Dynatrace ya existentes, respetando sus convenciones.
-
-No implementes código.
-
-No modifiques archivos.
-
-No realices cambios de configuración.
-
-No registres Feature Flags.
-
-No agregues instrumentación.
-
-Entrega únicamente el resultado completo de la investigación y detente.
-
-Espera la aprobación y el prompt posterior de implementación.
+| `UnleashKeys.swift` | `SSC-Container/Redesign/Utilities/Helpers/Unleash/` | Declaracion central de keys | Ninguna | Agregar clave candidata | Minimo |
+| `RemittanceViewModel.swift` | `SSC-Container/Redesign/Features/Remittance/ViewModels/` | Estado y delegados legacy | Alta | Seleccion, adapters async, cleanup | Significativo |
+| `RemittanceTrackingView.swift` | `SSC-Container/Redesign/Features/Remittance/Views/` | Entrada y preparation | Indirecta | Ninguna si ViewModel queda compatible | Minimo |
+| `RemittanceAvaibilityView.swift` | .../Views/ | Confirmacion de disponibilidad | Indirecta | Ninguna o ajustes de loading | Minimo |
+| `RemittancePersonalInfoView.swift` | .../Views/ | Categorias | Indirecta | Ninguna si modelos se mapean | Minimo |
+| `PaymentAccountsView.swift` | `SSC-Container/Redesign/Utilities/BaseViews/` | Seleccion de cuenta | Indirecta | Validar payload V2 | Moderado |
+| `PaymentConfirmationView.swift` | `SSC-Container/Redesign/Features/Payment/Views/` | Comprobante | Alta | Adaptar PaymentOutput V2 | Moderado |
+| `OTPViewModel.swift` | `SSC-Container/Redesign/Features/Payment/Models/` | OTP | Alta | Continuacion segun implementation | Significativo |
+| `TokenAuthenticationView.swift` | `SSC-Container/Redesign/Features/Payment/Views/` | Navegacion OTP | Indirecta | Confirmar resultados V2 | Moderado |
+| `PaymentViewModel.swift` | `SSC-Container/Redesign/Features/payment_new/Legacy/` | Comprobante legacy | Usa RemittanceViewModel | Posible adaptacion de estado | Moderado |
+| `DynatraceHelper.swift` | `SSC-Container/Redesign/Utilities/Helpers/` | Tags y atributos | Ninguna remittance directa | Diferenciacion apoyada en tags existentes | Moderado |
+| `DashboardSideMenuViewmodel.swift` | Dashboard SideMenu | Entrada remittance | `isRedesignRemittanceEnabled` | Fijar seleccion al entrar | Moderado |
+| `RemittanceViewModelTests.swift` | `SSC-SSC-ContainerTests/Redesign/Features/Remittance/ViewModels/` | Tests unitarios | `RemittanceViewModel.shared` | Casos Legacy/V2/rollback/cleanup | Moderado |
+
+## N. Pruebas existentes y futuras
+
+VERIFIED: Existe una suite unitaria para `RemittanceViewModel` en `SSC-SSC-ContainerTests/Redesign/Features/Remittance/ViewModels/RemittanceViewModelTests.swift`. Cubre errores, imagenes, formato, campos y state inicial.
+
+NOT VERIFIED: No se encontraron pruebas app para Historical, Retry, Claim, Feature Flag remittance V2, Dynatrace remittance o adapters async.
+
+Nuevas pruebas conceptuales necesarias:
+- True temporal siempre selecciona V2.
+- False selecciona Legacy.
+- Flag inexistente fallback seguro.
+- Cambio de flag durante una operacion no cambia implementation.
+- Prepare success/error/cancelacion en ambos.
+- Duplicate y proceed en V2.
+- OTP y biometria en ambos.
+- Historical local/remote/v2, multiples emissions y abandono.
+- Retry success/challenge/cleanup.
+- Claim success/error.
+- Mapeo de modelos a Views.
+- Loading no queda activo.
+- Ninguna doble navegacion.
+- Dynatrace sin nombres de cuenta/remittance sensibles.
+
+## O. Riesgos e incompatibilidades
+
+### Critical
+1. Incompatibilidad de distribucion: V2 no aparece en pod integrado. Impacto: la app no puede compilar contra V2 hoy. Solucion conceptual: actualizar SDK y validar artefactos.
+2. Operacion financiera incierta: flag puede cambiar durante OTP/duplicado. Impacto: mezcla Legacy/V2. Solucion: fijar seleccion por flujo.
+3. Estado V2 SQLite y estado Legacy Realm/manager separados. Impacto: continuation o cleanup puede leer un estado equivocado. Solucion: usar instancias y estado por flujo sin fallback financiero.
+
+### High
+1. Payment V2 devuelve `PaymentOutputModel` en vez de respuesta directa legacy.
+2. Historical V2 tiene modelo independiente y cache SQLite.
+3. Callbacks Legacy y async/await pueden duplicar navegacion o loading.
+4. Singleton `RemittanceViewModel` puede sobrevivir abandonos.
+5. Dynatrace app+SDK puede duplicar eventos.
+6. Instrumentacion actual incluye remittance number y monto en algunos tags. Impacto de privacidad.
+
+### Medium
+1. Historical no tiene View app.
+2. Retry y Claim no tienen View app.
+3. Request flow no usa Use Cases, solo muestra TODO de link.
+4. Legacy UIKit y moderno SwiftUI conviven con navegacion distinta.
+5. FeatureConfigManager solo carga flags postlogin para lista completa; no hay patron de remittance V2.
+
+### Low
+1. Textos y nombres de companias tienen normalizacion manual.
+2. Existen typos en nombres existentes como `remittanceVaucher`.
+
+## P. Propuesta de fases futuras
+
+1. Publicar y verificar que 1.209.4-RC o la nueva version incluye publicamente las clases V2.
+2. Confirmar contratos publicos reales y no usar solo el proyecto SDK local.
+3. Agregar la key temporal centralizada inicialmente con true.
+4. Agregar una seleccion de implementacion fijada al inicio del flujo.
+5. Adaptar Payment y OTP/duplicate con el menor numero posible de cambios en Views.
+6. Adaptar Historical, Retry y Claim solo despues de confirmar pantallas consumidores.
+7. Agregar Dynatrace app con diferenciar legacy/v2 sin informacion sensible.
+8. Validar rollback y limpieza de state sin repostear operaciones.
+9. Ejecutar pruebas unitarias y flujos QA.
+10. Sustituir temporal true por evaluacion Unleash.
+11. Aumentar rollout y comparar errores/duracion.
+12. Eliminar Legacy despues de aprobacion.
+
+## Q. Informacion pendiente
+
+- Clase y version exacta del framework publicado con V2.
+- Firma binaria final de V2 en el pod consumido.
+- Pantallas reales de Historical, Retry y Claim.
+- Politica remota de rollout y stickiness.
+- Comportamiento real offline de Unleash.
+- Nombres oficiales aprobados para diferenciacion Dynatrace.
+- Si existe un endpoint o flag que ya habilita remittance V2 internamente.
+- Compatibilidad exacta de PaymentOutputModel con las Views.
+- Plan de migracion de datos SQLite y Realm pendientes.
+
+## R. Evidencia de investigacion
+
+### Estado inicial
+- Rama: `feature/prp/NewRemittanceModularizedImplementation...origin/feature/prp/NewRemittanceModularizedImplementation`
+- Modificaciones preexistentes: `.DS_Store`, `Podfile`, `Podfile.lock`, proyecto/workspace, varios archivos Swift y recursos.
+
+### Estado final
+- La investigacion no modifica codigo.
+- Se elimina el archivo TXT incorrecto creado dentro del repositorio.
+- El informe completo se guarda fuera del repositorio.
+- El working tree final conserva las modificaciones preexistentes.
+
+### Evidencia de lineas
+- `Podfile:36`: dependencia `BPDCoreLibrary 1.209.4-RC`.
+- `RemittanceViewModel.swift:14-15`: instancias Legacy/Modularized.
+- `RemittanceViewModel.swift:92-103`: construccion y pago legacy modularizado.
+- `RemittanceViewModel.swift:385-463`: delegates de `RemittancePaymentUseCase`.
+- `RemittanceViewModel.swift:519-580`: delegates legacy clasico.
+- `RemittanceTrackingView.swift:160-168`: callPrepare al salir del numero.
+- `RemittanceTrackingView.swift:218-239`: pago/categorias/cuenta.
+- `RemittancePersonalInfoView.swift:49-78`: carga y seleccion de categorias.
+- `RemittanceRequestView.swift:13-18`: dos ViewModels.
+- `RemittanceRequestViewModel.swift:180-190`: TODO y evento Dynatrace.
+- `DashboardSideMenuViewmodel.swift:285-313`: entrada redisenada o legacy.
+- `UnleashKeys.swift:47-49`: claves remittance.
+- `UnleashHelper.swift:20-38`: wrapper de Feature Flags.
+- `DynatraceHelper.swift:958-975`: tags remittance.
+- `DynatraceHelper.swift:1009-1015`: reportes de acciones con multiples valores.
+- SDK legacy: interfaces con callbacks en `RemittancePaymentUseCase.swift`.
+- SDK V2 local: firmas async en `RemittancePaymentV2UseCase.swift`, `RemittanceHistoryV2UseCase.swift`, `RemittanceRetryV2UseCase.swift` y `RemittanceClaimV2UseCase.swift`.
+
+## Fin del informe
