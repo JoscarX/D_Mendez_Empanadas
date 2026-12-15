@@ -1,184 +1,126 @@
+# Integración directa del SDK local BPDCoreLibrary
 
-platform :ios, '16.0'
+Necesito solucionar la integración local de BPDCoreLibrary dentro de la aplicación SSC-Container para poder probar RemittancePaymentV2 sin realizar merge ni publicar una nueva versión del SDK.
 
-#source 'https://github.com/CocoaPods/Specs'
-source 'http://10.96.46.115:8081/repository/global-cocoapods/'
-source "https://bitbucket.org/grupopopular/cocoapods-specs.git"
+## Contexto actual
 
-workspace 'SSC-Container.xcworkspace'
+La aplicación consume actualmente:
 
-use_frameworks! :linkage => :static
+`pod 'BPDCoreLibrary', '1.209.4-RC'`
 
-require 'fileutils'
-require 'tmpdir'
+Sin embargo, el Podfile ya contiene un target que referencia directamente el proyecto local:
 
-# BPDCoreLibrary configuration
-USE_LOCAL_CORE_LIBRARY = true
-CORE_LIBRARY_LOCAL_PATH = '../core-library-ios'
-CORE_LIBRARY_VERSION = '1.209.4-RC'
+`../core-library-ios/BPDCoreLibrary.xcodeproj`
 
-plugin 'cocoapods-art', :sources => [
-  'cocoapods-identy-finger'
-]
+Al comentar la dependencia publicada de BPDCoreLibrary, la aplicación deja de reconocer el módulo y varias de sus dependencias.
 
-def shared_pods
-  pod 'Firebase/Core', '8.15.0'
-  pod 'Firebase/Crashlytics', '8.15.0'
-  pod 'Firebase/RemoteConfig', '8.15.0'
-  pod 'Firebase/Messaging', '8.15.0'
-  pod 'FirebaseAuth', '8.15.0'
-  pod 'FirebaseDynamicLinks', '8.15.0'
-  pod 'FirebaseFirestore', '8.15.0'
-  pod 'Firebase/Analytics', '8.15.0'
-  pod 'SDWebImageWebPCoder', '0.9.0'
-  pod 'SVGKit'
-  pod 'CocoaLumberjack', :modular_headers => true
-  pod 'Kingfisher', '7.8.1'
-  pod 'Identy', '7.1.1'
-  pod 'Messaging-InApp-Core', '1.8.0'
-  pod 'BlueRSA', '1.0.200'
-  pod 'Qualtrics', '2.36.0'
+El objetivo es consumir directamente el proyecto local del SDK, incluyendo todas sus dependencias, sin utilizar el XCFramework publicado de la versión 1.209.4-RC.
 
-  # VPN
-  pod 'EasyTipView', '2.0.4'
-  pod 'BlueRSA', '1.0.200'
-  pod 'SwiftJWT'
-  pod 'Singular-SDK'
-  pod 'SwiftyJSON', '5.0.2'
+## Investigación
 
-  # BPDCoreLibrary dependency selection
-  if USE_LOCAL_CORE_LIBRARY
-    pod 'BPDCoreLibrary', :path => CORE_LIBRARY_LOCAL_PATH
-  else
-    # If you get error of version not found, run pod install --repo-update while connected to VPN
-    pod 'BPDCoreLibrary', CORE_LIBRARY_VERSION
-  end
-end
+Analiza ambos proyectos y sus configuraciones reales:
 
-target 'SSC-SSC-Container' do
-  shared_pods
-end
+- Podfile.
+- Podfile.lock.
+- Podspec publicado de BPDCoreLibrary 1.209.4-RC.
+- Podspec local, si existe.
+- project.pbxproj de ambos proyectos.
+- Workspace.
+- Target Dependencies.
+- Link Binary With Libraries.
+- Frameworks, Libraries and Embedded Content.
+- Framework Search Paths.
+- Library Search Paths.
+- Other Linker Flags.
+- Swift Package Dependencies.
+- Package.resolved.
+- Configuraciones xcconfig.
+- Scripts de compilación.
+- fix-podDependencies.sh.
+- Dependencias transitivas de CocoaPods.
+- Dependencias de Swift Package Manager.
 
-target 'BPDCoreLibrary' do
-  project '../core-library-ios/BPDCoreLibrary.xcodeproj'
+Determina exactamente qué dependencias desaparecen al eliminar el pod publicado y cuáles son necesarias para compilar y enlazar correctamente el SDK local.
 
-  use_frameworks! :linkage => :static
+No asumas que todas las dependencias pertenecen a CocoaPods.
 
-  pod 'Dynatrace', '8.343.2.1009'
-  pod 'RealmSwift', '10.54.6', :modular_headers => true
-  pod 'Realm', '10.54.6', :modular_headers => true
-  pod 'PinkButton', '1.21.6-SNAPSHOT'
-end
+## Implementación
 
-target 'SSC-SSC-ContainerUnitTest' do
-  inherit! :search_paths
-  shared_pods
-end
+Realiza los cambios mínimos necesarios para:
 
-target 'SSC-SSC-ContainerTests' do
-  inherit! :search_paths
-  shared_pods
-end
+1. Deshabilitar el consumo del SDK binario publicado.
+2. Mantener disponibles las dependencias necesarias que proporcionaba dicho pod.
+3. Integrar directamente el producto generado por BPDCoreLibrary.xcodeproj.
+4. Configurar correctamente el orden de compilación entre ambos proyectos.
+5. Resolver las dependencias de Swift Package Manager.
+6. Configurar correctamente el linking y embedding según el tipo real de framework.
+7. Evitar conflictos de símbolos, módulos, frameworks y dependencias duplicadas.
+8. Garantizar que la aplicación utilice exclusivamente la implementación local de BPDCoreLibrary.
 
-def fail_install(message)
-  raise Pod::Informative, "[SSC] #{message}"
-end
+Prioriza la integración directa mediante el proyecto Xcode existente.
 
-def patch_grpc(installer)
-  target = installer.pods_project.targets.find { |pod_target| pod_target.name == 'gRPC-Core' }
-  return unless target
+Si existe un mecanismo de integración local previamente implementado por el equipo, reutilízalo.
 
-  third_party = File.join(installer.sandbox.root.to_s, 'gRPC-Core', 'third_party')
+No generes un XCFramework manualmente salvo que la integración directa no sea viable. En ese caso, reporta primero el motivo.
 
-  source_names = %w[
-    bitstate.cc compile.cc dfa.cc filtered_re2.cc mimics_pcre.cc nfa.cc onepass.cc
-    parse.cc perl_groups.cc prefilter.cc prefilter_tree.cc prog.cc re2.cc regexp.cc
-    set.cc simplify.cc stringpiece.cc tostring.cc unicode_casefold.cc unicode_groups.cc
-  ]
+## Restricciones
 
-  sources = source_names.map { |name| File.join(third_party, 're2', 're2', name) }
+- No realizar merge.
+- No realizar commits ni push.
+- No publicar versiones.
+- No modificar repositorios remotos.
+- No actualizar versiones de dependencias innecesariamente.
+- No modificar reglas de negocio.
+- No modificar el módulo RemittancePayment legacy.
+- No modificar RemittancePaymentV2.
+- No eliminar Realm.
+- No modificar las implementaciones de autenticación.
+- No implementar todavía la Feature Flag.
+- No modificar Views ni ViewModels.
+- No modificar Dynatrace.
+- No revertir cambios preexistentes.
+- No introducir nuevas dependencias sin justificación.
+- Mantener las configuraciones y scripts existentes siempre que sea posible.
 
-  if sources.any? { |path| !File.file?(path) }
-    FileUtils.mkdir_p(third_party)
+Todos los cambios deben ser locales, mínimos y reversibles.
 
-    Dir.mktmpdir('ssc-re2') do |dir|
-      archive = File.join(dir, 're2.zip')
-      url = 'http://10.96.46.115:8081/repository/zip-repo/cocoapods/re2.zip'
+## Validación
 
-      downloaded = system(
-        'curl', '-fSL', '--retry', '3', '--connect-timeout', '15',
-        '--max-time', '180', url, '-o', archive
-      )
+Ejecuta CocoaPods utilizando el mecanismo existente del proyecto.
 
-      fail_install('RE2 download failed') unless downloaded
-      fail_install('RE2 extraction failed') unless system('unzip', '-qo', archive, '-d', third_party)
-    end
-  end
+Resuelve las dependencias de Swift Package Manager.
 
-  missing_sources = sources.reject { |path| File.file?(path) }
+Compila el SDK local y posteriormente la aplicación mediante el workspace correspondiente.
 
-  unless missing_sources.empty?
-    names = missing_sources.map { |path| File.basename(path) }.join(', ')
-    fail_install("RE2 sources incomplete: #{names}")
-  end
+Verifica que la aplicación pueda importar BPDCoreLibrary y acceder tanto a los Use Cases legacy como a:
 
-  sources.each do |path|
-    reference = installer.pods_project.files.find { |file| File.expand_path(file.real_path.to_s) == File.expand_path(path) }
-    reference ||= installer.pods_project.main_group.new_file(path)
+- RemittancePaymentV2UseCase.
+- RemittanceHistoryV2UseCase.
+- RemittanceRetryV2UseCase.
+- RemittanceClaimV2UseCase.
 
-    target.source_build_phase.add_file_reference(reference, true)
-  end
-end
+Comprueba que no se esté enlazando simultáneamente el XCFramework publicado y el framework local.
 
-post_install do |installer|
+Verifica que los targets de pruebas mantengan acceso a sus dependencias.
 
-  # Force all Pods to iOS 16
-  installer.pods_project.targets.each do |target|
-    target.build_configurations.each do |config|
-      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
-    end
-  end
+No ejecutes operaciones financieras reales.
 
-  fail_install('Could not make fix-podDependencies.sh executable') unless system('chmod', '+x', 'fix-podDependencies.sh')
-  fail_install('fix-podDependencies.sh failed') unless system('./fix-podDependencies.sh')
+## Resultado esperado
 
-  patch_grpc(installer)
+La aplicación debe compilar utilizando directamente el SDK local, de manera que cualquier modificación realizada en RemittancePaymentV2 pueda probarse desde la aplicación sin necesidad de publicar una nueva versión.
 
-  dynatrace_duplicate_target = installer.pods_project.targets.find { |target|
-    target.name == 'Dynatrace-framework'
-  }
+Entrega un informe directamente en el chat indicando:
 
-  if dynatrace_duplicate_target
-    dynatrace_duplicate_target.shell_script_build_phases
-      .select { |phase| phase.name == '[CP] Copy XCFrameworks' }
-      .each do |phase|
-        puts "Removing duplicate Dynatrace copy phase from #{dynatrace_duplicate_target.name}"
-        phase.remove_from_project
-      end
-  end
+- Causa raíz del problema.
+- Dependencias faltantes identificadas.
+- Archivos modificados.
+- Cambios realizados.
+- Comandos ejecutados.
+- Resultado real de compilación.
+- Validación de las interfaces públicas V2.
+- Procedimiento para regresar al SDK publicado.
+- Limitaciones o bloqueos pendientes.
 
-  # Remove HTTP warnings for specific pods
-  http_warning_pods = %w[
-    BPDCoreLibrary BlueCryptor BlueECC BlueRSA DocuSign
-    KituraContracts LoggerAPI Logging SwiftJWT SwiftyJSON
-  ]
+No generes archivos Markdown de documentación dentro del repositorio.
 
-  installer.pods_project.targets.each do |target|
-    if http_warning_pods.include?(target.name)
-      target.build_configurations.each do |config|
-        config.build_settings['OTHER_CFLAGS'] ||= ['$(inherited)']
-        config.build_settings['OTHER_CFLAGS'] << '-w'
-      end
-    end
-
-    if target.name == 'BoringSSL-GRPC'
-      target.source_build_phase.files.each do |file|
-        if file.settings && file.settings['COMPILER_FLAGS']
-          flags = file.settings['COMPILER_FLAGS'].split
-          flags.reject! { |flag| flag == '-GCC_WARN_INHIBIT_ALL_WARNINGS' }
-          file.settings['COMPILER_FLAGS'] = flags.join(' ')
-        end
-      end
-    end
-  end
-end
+Limítate exclusivamente a resolver la integración local del SDK. La adaptación funcional de la aplicación se realizará posteriormente.
