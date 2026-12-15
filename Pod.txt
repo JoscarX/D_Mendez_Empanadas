@@ -1,12 +1,21 @@
+
 platform :ios, '16.0'
+
 #source 'https://github.com/CocoaPods/Specs'
 source 'http://10.96.46.115:8081/repository/global-cocoapods/'
 source "https://bitbucket.org/grupopopular/cocoapods-specs.git"
+
 workspace 'SSC-Container.xcworkspace'
+
 use_frameworks! :linkage => :static
 
 require 'fileutils'
 require 'tmpdir'
+
+# BPDCoreLibrary configuration
+USE_LOCAL_CORE_LIBRARY = true
+CORE_LIBRARY_LOCAL_PATH = '../core-library-ios'
+CORE_LIBRARY_VERSION = '1.209.4-RC'
 
 plugin 'cocoapods-art', :sources => [
   'cocoapods-identy-finger'
@@ -26,7 +35,7 @@ def shared_pods
   pod 'CocoaLumberjack', :modular_headers => true
   pod 'Kingfisher', '7.8.1'
   pod 'Identy', '7.1.1'
-  pod 'Messaging-InApp-Core' , '1.8.0'
+  pod 'Messaging-InApp-Core', '1.8.0'
   pod 'BlueRSA', '1.0.200'
   pod 'Qualtrics', '2.36.0'
 
@@ -36,8 +45,14 @@ def shared_pods
   pod 'SwiftJWT'
   pod 'Singular-SDK'
   pod 'SwiftyJSON', '5.0.2'
-  # If you get error of version not found, run pod install --repo-update while connected to VPN
-  pod 'BPDCoreLibrary', '1.209.4-RC'
+
+  # BPDCoreLibrary dependency selection
+  if USE_LOCAL_CORE_LIBRARY
+    pod 'BPDCoreLibrary', :path => CORE_LIBRARY_LOCAL_PATH
+  else
+    # If you get error of version not found, run pod install --repo-update while connected to VPN
+    pod 'BPDCoreLibrary', CORE_LIBRARY_VERSION
+  end
 end
 
 target 'SSC-SSC-Container' do
@@ -46,7 +61,9 @@ end
 
 target 'BPDCoreLibrary' do
   project '../core-library-ios/BPDCoreLibrary.xcodeproj'
+
   use_frameworks! :linkage => :static
+
   pod 'Dynatrace', '8.343.2.1009'
   pod 'RealmSwift', '10.54.6', :modular_headers => true
   pod 'Realm', '10.54.6', :modular_headers => true
@@ -72,28 +89,34 @@ def patch_grpc(installer)
   return unless target
 
   third_party = File.join(installer.sandbox.root.to_s, 'gRPC-Core', 'third_party')
+
   source_names = %w[
     bitstate.cc compile.cc dfa.cc filtered_re2.cc mimics_pcre.cc nfa.cc onepass.cc
     parse.cc perl_groups.cc prefilter.cc prefilter_tree.cc prog.cc re2.cc regexp.cc
     set.cc simplify.cc stringpiece.cc tostring.cc unicode_casefold.cc unicode_groups.cc
   ]
+
   sources = source_names.map { |name| File.join(third_party, 're2', 're2', name) }
 
   if sources.any? { |path| !File.file?(path) }
     FileUtils.mkdir_p(third_party)
+
     Dir.mktmpdir('ssc-re2') do |dir|
       archive = File.join(dir, 're2.zip')
       url = 'http://10.96.46.115:8081/repository/zip-repo/cocoapods/re2.zip'
+
       downloaded = system(
         'curl', '-fSL', '--retry', '3', '--connect-timeout', '15',
         '--max-time', '180', url, '-o', archive
       )
+
       fail_install('RE2 download failed') unless downloaded
       fail_install('RE2 extraction failed') unless system('unzip', '-qo', archive, '-d', third_party)
     end
   end
 
   missing_sources = sources.reject { |path| File.file?(path) }
+
   unless missing_sources.empty?
     names = missing_sources.map { |path| File.basename(path) }.join(', ')
     fail_install("RE2 sources incomplete: #{names}")
@@ -102,6 +125,7 @@ def patch_grpc(installer)
   sources.each do |path|
     reference = installer.pods_project.files.find { |file| File.expand_path(file.real_path.to_s) == File.expand_path(path) }
     reference ||= installer.pods_project.main_group.new_file(path)
+
     target.source_build_phase.add_file_reference(reference, true)
   end
 end
@@ -134,7 +158,11 @@ post_install do |installer|
   end
 
   # Remove HTTP warnings for specific pods
-  http_warning_pods = %w[BPDCoreLibrary BlueCryptor BlueECC BlueRSA DocuSign KituraContracts LoggerAPI Logging SwiftJWT SwiftyJSON]
+  http_warning_pods = %w[
+    BPDCoreLibrary BlueCryptor BlueECC BlueRSA DocuSign
+    KituraContracts LoggerAPI Logging SwiftJWT SwiftyJSON
+  ]
+
   installer.pods_project.targets.each do |target|
     if http_warning_pods.include?(target.name)
       target.build_configurations.each do |config|
@@ -142,6 +170,7 @@ post_install do |installer|
         config.build_settings['OTHER_CFLAGS'] << '-w'
       end
     end
+
     if target.name == 'BoringSSL-GRPC'
       target.source_build_phase.files.each do |file|
         if file.settings && file.settings['COMPILER_FLAGS']
@@ -153,4 +182,3 @@ post_install do |installer|
     end
   end
 end
- 
