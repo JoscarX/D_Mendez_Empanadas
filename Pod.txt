@@ -1,540 +1,156 @@
-# Informe de investigacion: RemittancePaymentV2
-
-## A. Resumen ejecutivo
-
-VERIFIED: La aplicacion es una app iOS mayormente SwiftUI con componentes UIKit heredados. La interfaz moderna se encuentra bajo `SSC-Container/Redesign`, mientras que el flujo remittance tradicional existe bajo `SSC-Container/Source/Controllers/RemesasPopular`.
-
-VERIFIED: El SDK integrado por CocoaPods es `BPDCoreLibrary 1.209.4-RC`. El Podfile declara la dependencia en la linea 36 y la fija a esa version. La interfaz publica del framework instalado expone las implementaciones legacy `RemittanceUseCase`, `RemittancePaymentUseCase`, `RemittanceHistoricalUseCase`, `RemittanceRetryUseCase` y `RemittanceClaimUseCase`, pero no expone las clases V2.
-
-VERIFIED: Existe una implementacion V2 completa en el proyecto SDK local adyacente `/Users/joscarmota/Desktop/Remesas/core-library-ios`, pero no coincide necesariamente con el framework ya integrado en la app. Se hallaron:
-- `RemittancePaymentV2UseCase`
-- `RemittanceHistoryV2UseCase`
-- `RemittanceRetryV2UseCase`
-- `RemittanceClaimV2UseCase`
-
-BLOCKED: No puede verificarse que esas clases V2 formen parte del artefacto pod 1.209.4-RC consumido por esta app. El swiftinterface del XCFramework no las contiene. Esto crea una incompatibilidad de distribucion e impide incluirlas hoy con solo una Feature Flag.
-
-VERIFIED: El consumidor moderno principal es `RemittanceViewModel`, un singleton `ObservableObject` que mantiene dos Use Cases: `RemittanceUseCase` legacy heredado y `RemittancePaymentUseCase` modernizado pero aun legacy/modularizado en el SDK. Instancia ambos y delega actualmente a `RemittancePaymentUseCase`. Esto indica que el SDK ya tiene una migracion parcial llamada modularizada, distinta de RemittancePaymentV2.
-
-VERIFIED: Las Views remittance son SwiftUI:
-- `RemittanceTrackingView`
-- `RemittanceAvaibilityView`
-- `RemittancePersonalInfoView`
-- `RemittanceRequestView`
-- `RemittanceRequestInstructionView`
-
-VERIFIED: El flujo actual de recibir remesa reutiliza una sola `RemittanceViewModel.shared`. La seleccion de la implementacion no existe hoy. El patron mas consistente seria una seleccion centralizada en la aplicacion o en una Factory existente, con una seleccion fijada al inicio del flujo financiero y conservada hasta salir o limpiar el flujo.
-
-## B. Arbol de archivos
-
-### Feature moderna
-- `SSC-Container/Redesign/Features/Remittance/Views/RemittanceTrackingView.swift`
-- `SSC-Container/Redesign/Features/Remittance/Views/RemittanceAvaibilityView.swift`
-- `SSC-Container/Redesign/Features/Remittance/Views/RemittancePersonalInfoView.swift`
-- `SSC-Container/Redesign/Features/Remittance/Views/RemittanceRequestView.swift`
-- `SSC-Container/Redesign/Features/Remittance/Views/RemittanceRequestInstructionView.swift`
-- `SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceViewModel.swift`
-- `SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceRequestViewModel.swift`
-- `SSC-Container/Redesign/Features/Remittance/Models/RemittanceCategoryListModel.swift`
-- `SSC-Container/Redesign/Features/Remittance/Common/RemittanceCustomViews.swift`
-
-### Componentes compartidos relacionados
-- `SSC-Container/Redesign/Utilities/BaseViews/PaymentAccountsView.swift`
-- `SSC-Container/Redesign/Utilities/BaseViews/TitlesViews.swift`
-- `SSC-Container/Redesign/Utilities/Utils/PaymentUtils.swift`
-- `SSC-Container/Redesign/Features/Payment/Views/PaymentConfirmationView.swift`
-- `SSC-Container/Redesign/Features/Payment/Views/TokenAuthenticationView.swift`
-- `SSC-Container/Redesign/Features/Payment/Models/OTPViewModel.swift`
-- `SSC-Container/Redesign/Features/payment_new/Legacy/PaymentViewModel.swift`
-
-### Navegacion
-- `SSC-Container/Redesign/Features/Dashboard/Sidemenu/ViewModel/DashboardSideMenuViewmodel.swift`
-- `SSC-Container/Redesign/Features/Dashboard/Sidemenu/View/DashboardSidemenuView.swift`
-- `SSC-Container/Redesign/Features/Dashboard/Views/DashboardView.swift`
-
-### Feature legacy UIKit
-- `SSC-Container/Source/Controllers/RemesasPopular/RemesasPopularController/RemesasActivity1Controller.swift`
-- `RemesasActivity2Controller.swift`
-- `RemesasActivity3Controller.swift`
-- `RemesasActivity4Controller.swift`
-- `RemesasActivity5Controller.swift`
-- `RemesasActivity6Controller.swift`
-- `RemesasVerificationController.swift`
-- `RemesasComprobanteController.swift`
-- `RemesasOpenAccountController.swift`
-- `RemesasNegativeController.swift`
-- `RemesasNotDepositedController.swift`
-- `RemesasMoneygramNegativeController.swift`
-- `RemesasPrerequisiteController.swift`
-- `RemesasPesoController.swift`
-- `RemesasDisclaimerController.swift`
-
-### SDK legado
-- `../core-library-ios/BPDCoreLibrary/Modules/Transactions/RemittancePayment/Domain/UseCase/RemittancePaymentUseCase.swift`
-- `RemittanceHistoricalUseCase.swift`
-- `RemittanceRetryUseCase.swift`
-- `RemittanceClaimUseCase.swift`
-- `RemittanceUseCase.swift`
-
-### SDK V2 local
-- `../core-library-ios/BPDCoreLibrary/Modules/Transactions/RemittancePaymentV2/Domain/UseCase/RemittancePaymentV2UseCase.swift`
-- `RemittanceHistoryV2UseCase.swift`
-- `RemittanceRetryV2UseCase.swift`
-- `RemittanceClaimV2UseCase.swift`
-
-## C. Inventario de Views
-
-VERIFIED:
-
-### RemittanceTrackingView
-- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittanceTrackingView.swift`
-- Tipo: SwiftUI.
-- ViewModel: `RemittanceViewModel.shared`.
-- Flujo: entrada moderna para recibir remesa.
-- Navegacion: Dashboard/side menu -> esta View.
-- SDK: llama indirectamente a `RemittanceViewModel.callPrepare()`.
-- Observabilidad: `remittanceEntrance`, `acceptRemittance`.
-- Feature Flags: no evalua directamente una flag V2; utiliza `isRedesignRemittanceEnabled`.
-
-### RemittanceAvaibilityView
-- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittanceAvaibilityView.swift`
-- Tipo: SwiftUI.
-- ViewModel: `RemittanceViewModel.shared`.
-- Flujo: confirmacion de disponibilidad.
-- Navegacion: Tracking -> disponibilidad -> categorias -> cuentas -> confirmacion.
-- SDK: usa datos preparados en el ViewModel.
-- Observabilidad: no tiene tags propios, consume eventos hechos por el ViewModel.
-
-### RemittancePersonalInfoView
-- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittancePersonalInfoView.swift`
-- Tipo: SwiftUI.
-- ViewModel: `RemittanceViewModel.shared`.
-- Flujo: categorias y preguntas de MoneyGram.
-- Navegacion: va a `PaymentAccountsView(selectedFlow: .remittanceNew)`.
-- SDK: `getCategoryList()` y `getCategoryListDetail()`.
-
-### RemittanceRequestView
-- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittanceRequestView.swift`
-- Tipo: SwiftUI.
-- ViewModels: `RemittanceRequestViewModel` y `RemittanceViewModel.shared`.
-- Flujo: solicitar/remitir un enlace para que una persona envie una remesa.
-- SDK actual: no genera la solicitud via Use Case; obtiene empresas y URL desde `RemittanceViewModel`, y utiliza `BPDCoreLibAccount()` para la cuenta.
-- Observabilidad: `requestRemittance`.
-- NOT VERIFIED: no se hallo backend o Use Case que complete la operacion futura indicada por el TODO de `shareLink`.
-
-### RemittanceRequestInstructionView
-- Ruta: `SSC-Container/Redesign/Features/Remittance/Views/RemittanceRequestInstructionView.swift`
-- Tipo: SwiftUI.
-- Flujo: instrucciones para solicitar remesa.
-- Relacion SDK: indirecta a traves de `RemittanceRequestView`.
-
-### PaymentAccountsView
-- Ruta: `SSC-Container/Redesign/Utilities/BaseViews/PaymentAccountsView.swift`
-- Tipo: SwiftUI compartido.
-- ViewModel/estado: `PaymentSettings`, `RemittanceViewModel.shared`.
-- Flujo: seleccion de cuenta destino.
-- Navegacion: luego `PaymentConfirmationView`.
-- SDK: indirectamente entrega la cuenta al pago remittance.
-
-### PaymentConfirmationView
-- Ruta: `SSC-Container/Redesign/Features/Payment/Views/PaymentConfirmationView.swift`
-- Tipo: SwiftUI compartido.
-- Flujo: verificacion y comprobante.
-- SDK: recibe `paymentResponseModel` y `transactionStatus` de remittance.
-
-### TokenAuthenticationView
-- Ruta: `SSC-Container/Redesign/Features/Payment/Views/TokenAuthenticationView.swift`
-- Tipo: SwiftUI compartido.
-- Funcionalidad: autentica OTP y navega al comprobante.
-- SDK: usa el flujo OTP compartido legacy y `RemittanceViewModel`.
-
-## D. Inventario de ViewModels
-
-### RemittanceViewModel
-- Archivo: `SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceViewModel.swift`
-- Responsabilidad: estado global del flujo recibir remesa y adaptacion al SDK.
-- Inicializador: singleton, configura `useCaseModularized.eventDelegate = self`.
-- Use Cases:
-  - `RemittanceUseCase` (casi sin uso activo).
-  - `RemittancePaymentUseCase` (activo).
-- Delegados: implementa `RemittancePaymentUseCaseDelegate` y `RemittanceUseCaseDelegate`.
-- Estados publicados: `remittancePrepareResponse`, `paymentResponseModel`, `transactionStatus`, loading, exito, etc.
-- Metodos principales:
-  - `callPrepare()`
-  - `callPaymentService()`
-  - `getCategoryList()`
-  - `getOptionsForCategoryList()`
-  - `clearData()`
-  - `getRemittanceCompanies()`
-- Concurrencia: callbacks/delegados; no usa async/await para el Use Case legacy activo.
-- Loading: control manual global con `GlobalFunctions.addLoadingIndicator/removeLoadingIndicator`.
-- Navegacion: delegada a otras Views y, parcialmente, desde callbacks.
-- Ciclo de vida: singleton compartido, mantiene estado mas alla de una pantalla.
-- Riesgo: el estado global puede sobrevivir a abandono y el flag puede cambiar sin afectar una operacion ya iniciada.
-
-### RemittanceRequestViewModel
-- Archivo: `SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceRequestViewModel.swift`
-- Responsabilidad: solicitud de enlace para remesa.
-- Dependencias: `RemittanceViewModel.shared`, `BPDCoreLibAccount`, `FromAccountDisplayHelper`.
-- Estado: monto, descripcion, compania, moneda, cuenta, URL compartible.
-- Concurrencia: callbacks para Dinatrace y utilidades, sin Use Case remittance.
-- Dinatrace: `requestRemittance`.
-- NOT VERIFIED: el flujo de solicitud no usa los Use Cases remittance del SDK en el codigo hallado.
-
-### OTPViewModel
-- Archivo: `SSC-Container/Redesign/Features/Payment/Models/OTPViewModel.swift`
-- Responsabilidad: validacion OTP compartida y resolucion de flujos.
-- Depende de `BPDAuthenticateTokenOTPUserCase` y `RiskManagementUseCase`.
-- Recibe el resultado remittance y actualiza `RemittanceViewModel.paymentResponseModel`.
-- Dynatrace: `BPD-REMITTANCE-PAYMENT` con datos de estado.
-
-## E. Dependencias y navegacion
-
-VERIFIED: Punto de entrada:
-- Dashboard side menu: `openRemittanceFlow(selection:)`.
-- Si `isRedesignRemittanceEnabled` es true:
-  - "Recibir remesa" -> `RemittanceTrackingView`.
-  - "Solicitar remesa" -> `RemittanceRequestInstructionView`.
-- Si es false -> los ViewControllers legacy mediante `RemesasActivity1Controller`.
-
-VERIFIED: Flujo Payment:
-1. `RemittanceTrackingView` selecciona empresa y numero.
-2. Al terminar de editar el numero, `callPrepare()`.
-3. `RemittanceViewModel` construye `RemittancePrepareRequestModel`.
-4. Invoca `RemittancePaymentUseCase.preparePayment(model:)`.
-5. Callback `preparePaymentResult`.
-6. En success:
-   - actualiza `remittancePrepareResponse`;
-   - actualiza imports, moneda y pagador;
-   - marca `isRemittanceRequestSuccessfull`;
-   - la UI navega a disponibilidad.
-7. La View navega a categorias para MoneyGram o a seleccion de cuentas.
-8. `getCategoryList()` y `getCategoryListDetail()` cargan respuestas.
-9. La seleccion de cuenta continua a `PaymentConfirmationView`.
-10. `callPaymentService()` construye `BPDRemittancePaymentRequestModel`.
-11. Invoca `RemittancePaymentUseCase.payment(... )`.
-12. Callback `paymentResult`, luego OTP/bio/duplicado segun el SDK.
-
-VERIFIED: OTP legacy comparte `BPDAuthenticateTokenOTPUserCase`; la View recibe el resultado por el flujo `remittanceProcess` y lo coloca en `RemittanceViewModel.paymentResponseModel`.
-
-NOT VERIFIED: En el app no se hallaron continuaciones directas `proceedWithPayment()` ni metodos de Retry V2. El SDK legacy declara `proceedWithPayment()` y callbacks de token, pero el app no los invoca directamente.
-
-VERIFIED: Historical no tiene consumidor moderno hallado en el app. Los Use Cases existen en el SDK, pero no hay View, ViewModel o archivo app que los referencia.
-
-VERIFIED: Retry y Claim no tienen consumidores app hallados. Solo existen contratos SDK.
-
-## F. Matriz Legacy vs V2
-
-| Operacion | Metodo legacy | Metodo V2 | Input legacy | Input V2 | Output legacy | Output V2 | Diferencia | Consumidor |
-|---|---|---|---|---|---|---|---|---|
-| Prepare Payment | `RemittancePaymentUseCase.preparePayment(model:)` | `RemittancePaymentV2UseCase.preparePayment(model:)` | `RemittancePrepareRequestModel` | Igual | Callback `BPDResults<RemittancePrepareResponseModel>` | `async -> BPDResults<RemittancePrepareResponseModel>` | Callback vs async | App actual |
-| Remittance Prepare Direct | `remittancePrepare(model:)` | `remittancePrepare(model:)` | `RemittancePrepareRequestModel` | Igual | Callback `BPDResults<PrepareRemittanceOutput>` | `async -> BPDResults<PrepareRemittanceOutput>` | Callback vs async | No usado |
-| Get Remittance | `getRemittance(model:)` | `getRemittance(model:)` | `RemittanceGetRequestModel` | Igual | Callback | `async -> BPDResults<RemittanceGetResponseModel>` | Callback vs async | App actual no usa |
-| Categories | `getCategoryList()` | `getCategoryList()` | Ninguno | Ninguno | Callback | async | Callback vs async | App actual |
-| Category Detail | `getCategoryListDetail(model:)` | `getCategoryListDetail(model:)` | `RemittanceListDetailRequestModel` | Igual | Callback | async | Callback vs async | App actual |
-| Payment | `payment(model:amount:currencyFrom:)` | Igual | `BPDRemittancePaymentRequestModel`, Double, String | Igual | Callback `BPDResults<BPDRemittancePaymentResponseModel>` | `async -> BPDResults<PaymentOutputModel<BPDRemittancePaymentResponseModel>>` | Output envuelto y mayor representacion de eventos | App actual |
-| Duplicate Proceed | `proceedWithPayment()` | Igual | Ninguno | Ninguno | Callback | async `PaymentOutputModel` | State local en SQLite para V2 | No llamado directamente |
-| OTP | Legacy recibe via OTP compartido y `receiveTokenSignal` | `validateTokenAuthentication(token:)` | id/token segun framework legacy | String | Callback/flujo compuesto | async `PaymentOutputModel` | Migracion de metodo | App requiere adaptacion |
-| Biometria | Legacy delegado interno | `validateBiometricAuthentication(minutias:)` | Minutias | Igual | Flujo delegado | async | Migracion de metodo | No remittance especifico hallado |
-| Cleanup Payment | Legacy no expone metodo publico claro | `leavePaymentProcess()` | N/A | Ninguno | N/A | `BPDResult` async | Operacion V2 nueva | Futuro |
-| Historical | `RemittanceHistoricalUseCase.getRemittanceHistorical(model:)` | `RemittanceHistoryV2UseCase.getRemittanceHistorical(model:strategy:)` | `RemittanceHistoryRequestModel` | Igual + `DataAccessStrategy` | Callback `[RemittanceHistory]` | async `[RemittanceHistoryV2]` | Modelo independiente, estrategia local/remota | Sin app consumer |
-| Retry | `RemittanceRetryUseCase.retryRemittance(...)` | `RemittanceRetryV2UseCase.retryRemittance(...)` | `RemittanceRetryInput`, `RemittanceTransactionDataInput` | Igual | `BPDResults<RemittanceRetryOutput>` via delegate | async `BPDResults<PaymentOutputModel<RemittanceRetryOutputV2>>` | Modelo V2 y state SQLite | Sin app consumer |
-| Retry OTP | `callTokenNotifyRemittanceRetry(token:)` | Igual | String | String | Delegate | async | Callback vs async | Sin app consumer |
-| Retry Bio | `callBiometricNotifyRemittanceRetry(minutias:)` | Igual | Minutias | Igual | Delegate | async | Callback vs async | Sin app consumer |
-| Retry Cleanup | Legacy no expone limpieza | `leaveRetryProcess()` | N/A | Ninguno | N/A | async `BPDResult` | Operacion V2 nueva | Futuro |
-| Claim | `RemittanceClaimUseCase.setRemittanceClaim(model:)` | `RemittanceClaimV2UseCase.setRemittanceClaim(model:)` | `RemittanceClaimInput` | Igual | Callback `BPDResults<RemittanceClaimResponseModel>` | async | Callback vs async | Sin app consumer |
-
-VERIFIED: Los nombres base son homogeneos, pero las firmas no son completamente homogeneas:
-- Payment V2 cambia el resultado a `PaymentOutputModel`.
-- Historical V2 agrega estrategia y cambia el modelo.
-- Retry V2 cambia output y agrega cleanup.
-- Payment V2 devuelve challenge/duplicate como eventos en el modelo de salida.
-
-## G. Modelos y mapeos
-
-VERIFIED: Modelos compartidos entre legacy y V2:
-- `RemittancePrepareRequestModel`
-- `RemittanceGetRequestModel`
-- `RemittanceListDetailRequestModel`
-- `BPDRemittancePaymentRequestModel`
-- `BPDRemittancePaymentResponseModel`
-- `RemittanceHistoryRequestModel`
-- `RemittanceRetryInput`
-- `RemittanceTransactionDataInput`
-- `RemittanceClaimInput`
-- `RemittanceClaimResponseModel`
-
-VERIFIED: Modelos propios de presentacion:
-- `RemittanceCategoryListModel`
-- `RemittanceRequestViewModel`
-- `RemittanceCurrency`
-- `ErrorPopupDetails`
-- `PaymentConfirmationData`
-
-VERIFIED: Modelos independientes V2:
-- `RemittanceHistoryV2`
-- `RemittanceHistoryMainInfoV2`
-- `RemittanceHistoryOtherInfoV2`
-- `RemittanceTRXInfoV2`
-- `RemittanceRetryOutputV2`
-- `RemittanceRetryTransactionOutputV2`
-- `RemittancePaymentV2PendingPayload`
-- `RemittanceV2HistorySQLiteModel`
-
-PROPOSED: Mantener `RemittanceViewModel` acotado a modelos propios de presentacion y mapear los resultados de ambos SDK a esos modelos seria el menor impacto sobre las Views. El mapeo debe vivir en el componente de integracion, no dentro de las Views.
-
-HIGH: V2 usa SQLite propio y payloads pendientes independientes. Si la flag cambia durante una operacion pendiente, Legacy y V2 pueden tener estados incompatibles. El rollback no debe reenviar ni continuar el payload Legacy con V2.
-
-## H. Investigacion de Unleash
-
-VERIFIED: La evaluacion real viene de `BPDCoreLibrary.UnleashManager.shared`.
-- API sincrona: `isFeatureEnabled(featureName:) -> Bool`.
-- API callback: `isFeatureEnabled(featureName:_:)`.
-- Variants: `getFeatureVariant(for:_:)`.
-- Multiples: `areFeaturesEnabled(_:)`.
-
-VERIFIED: El app centraliza helpers en:
-- `SSC-Container/Redesign/Utilities/Helpers/Unleash/UnleashKeys.swift`
-- `SSC-Container/Redesign/Utilities/Helpers/Unleash/UnleashHelper.swift`
-- `SSC-Container/Redesign/Utilities/Helpers/Unleash/FeatureConfigManager.swift`
-
-VERIFIED: Las claves se declaran en `UnleashKeys.shared`.
-- `remittanceCompanies = "remittanceList"`
-- `redesignedRemittance = "redesignedRemittance"`
-- `remittanceRequest = "remittanceRequest"`
-
-VERIFIED: Las evaluaciones existentes ocurren principalmente en ViewModels/Views/Navigation y no dentro de una unica Factory remittance.
-
-VERIFIED: `FeatureConfigManager` obtiene payloads por familia pre/post login y los conserva en memoria. Sin embargo, no contiene una clave remittance V2.
-
-VERIFIED: `UnleashManager` inicia desde el SDK; el app no contiene configuracion remota de nombres o rollout.
-
-NOT VERIFIED:
-- No se pudo demostrar el comportamiento exacto sin conexion.
-- No se pudo verificar el contexto remoto completo.
-- No se pudo consultar la configuracion real de Unleash.
-- No se pudo verificar stickiness, porcentaje o variantes remotas.
-
-INFERRED: El SDK mantiene estado de actualizacion y cache local, como lo muestran los modelos Realm/Storage y las notificaciones de actualizacion. Pero el fallback por flag inexistente depende del cliente y no esta confirmado remoto.
-
-## I. Feature Flag temporal
-
-PROPOSED: Declarar la decision temporal en `UnleashKeys` como una propiedad candidata, por ejemplo `remittancePaymentV2`, con el valor exacto determinado por nomenclatura posterior. No se puede declarar un nombre definitivo sin evidencia remota.
-
-PROPOSED: El componente mas adecuado seria una propiedad central en `RemittanceViewModel` o un helper app centralizado que encapsule `UnleashHelper`. No distribuir `true` en las Views.
-
-PROPOSED: Primera etapa:
-- Retornar `true` localmente temporalmente.
-- Al registrar la flag, sustituir el retorno por `UnleashHelper.shared.isFeatureEnabled(key:)`.
-- Mantener la evaluacion una sola vez al inicio de `RemittancePaymentV2UseCase` selection.
-
-CRITICAL: El flujo financiero debe fijar la implementacion una sola vez y no reevaluarla en cada callback. En caso de actualizacion de Unleash durante OTP/duplicado, continuar con la instancia y el estado asociados a la operacion original.
-
-RISK: Un true temporal sin rollout permite V2 de forma incondicional. Debe desactivarse antes de salir de canary si V2 no esta publicada en el framework integrado.
-
-## J. Investigacion Dynatrace
-
-VERIFIED: La app usa `DynatraceHelper` y `DTXAction.enter`.
-- `setAction(actionName:)`
-- `setActionWithMultipleValues(actionName:values:)`
-- `setDynatraceActionWithNameAndData(actionName:data:)`
-
-VERIFIED: Tags remittance actuales:
-- `PUNTO DE ENTRADA REMESAS_BURGER MENU`
-- `CONSULTA REMESA`
-- `ACEPTA REMESA`
-- `CAMBIO DIVISAS REMESA`
-- `CAMBIO DE DIVISA REMESA EXITOSO`
-- `CAMBIO DIVISA REMESA FALLIDO`
-- `REMITTANCE ACCEPTANCE`
-- `BPD-REMITTANCE-PAYMENT`
-- `REMESA BPD PAGADA Y DEPOSITADA`
-- `REMESA BPD PAGADA SIN DEPÓSITO`
-- `REMESA BPD PAGO FALLIDO`
-- `COMPROBANTE REMESA`
-- `SELECCION CUENTA DOP`
-- `SELECCION CUENTA USD`
-- `SELECCION CUENTA EUR`
-- `SOLICITUD-REMESA`
-
-VERIFIED: Ubicacion: los nombres estan centralizados en `DynatraceActions.RemittanceFlow` dentro de `DynatraceHelper.swift` desde lineas 958 aprox.
-
-VERIFIED: El SDK V2 instrumenta sus Use Cases con `DynatraceMonitor.trackAction`, utilizando endpoints de `EndpointConstants`. Ejemplo: `preparePayment`, `payment`, `leavePaymentProcess`, Retry y Claim.
-
-CRITICAL: La app tambien reporta tags remittance en ViewModel/Views y el SDK reporta acciones de infraestructura. Puede haber doble reporte de la misma operacion.
-
-PROPOSED: Distinguir la implementacion mediante nombres o atributos existentes en Dynatrace, solo despues de contar con nombres aprobados. Candidatos respaldados:
-- una accion de entrada con atributo `implementation=legacy|v2`;
-- una variante/valor reportado junto con los tags existentes.
-
-No se recomienda inventar nombres nuevos ni asumir que un tag existe en el portal.
-
-## K. Referencias de migraciones similares
-
-VERIFIED: Hay un patron fuerte de coexistencia en `SoftTokenProviding.swift`:
-- flag selecciona Keycloak/RSA;
-- se pinnea el proveedor instalado;
-- un origen legacy se conserva;
-- Dynatrace recibe `token_source`, `token_origin` y `token_flag_value`.
-
-PROPOSED: Aplicar la idea de "seleccion fijada" a remittance. Esto evita que OTP/continuacion cambie de implementation ante una modificacion de la flag.
-
-VERIFIED: Los flujos payment nuevos usan `Task`, `@MainActor`, handlers y un router; por ejemplo:
-- `UnifiedPaymentViewModel`
-- `ExpressExecutionHandler`
-- `OtherBankExpressExecutionHandler`
-- `SavedBeneficiaryListViewModel`
-
-VERIFIED: `PaymentExecutionHandler.active` permite callbacks legacy conservar el handler actual. Es un ejemplo de adaptacion UI por flujo, pero no debe copiarse sin necesidad.
-
-NOT VERIFIED: No se encontro implementacion app con nombre `CreditCardWithrawalUseCase`, `LoanPaymentV2` o `TerritorialDivisionUseCase`. `TerritorialDivisionUseCase` existe en el SDK local como `AsyncStream` moderno.
-
-## L. Alternativas de integracion
-
-### Alternativa A: Seleccion en RemittanceViewModel
-- Ventajas: alcance minimo, reuse directo de Views, estado existente centralizado.
-- Desventajas: singleton y delegates legacy pueden dificultar testabilidad.
-- Conclusion: viable si se agrega una seleccion fijada y adaptadores pequenos.
-
-### Alternativa B: Factory
-- Ventajas: centraliza construccion, testing e implementacion.
-- Desventajas: no existe una Factory remittance actual.
-- Conclusion: crear una pequena factory solo si ya se necesita testear ambas implementaciones.
-
-### Alternativa C: Duplicar Views/ViewModels
-- Ventajas: aislamiento.
-- Desventajas: navegacion, modelos y Dynatrace duplicados.
-- Conclusion: no recomendada.
-
-### Alternativa D: Seleccion dentro de cada View
-- Ventajas: ningun componente nuevo.
-- Desventajas: evaluacion distribuida, riesgo de inconsistencia en OTP/pago.
-- Conclusion: no recomendada.
-
-RECOMENDADA: Adaptacion centralizada en `RemittanceViewModel` o en un componente pequeno de seleccion, conservando las Views existentes y guardando la implementacion activa por flujo.
-
-## M. Matriz de archivos potencialmente afectados
-
-| Archivo | Ruta | Responsabilidad | Dependencia legacy | Adaptacion futura | Impacto |
-|---|---|---|---|---|---|
-| `UnleashKeys.swift` | `SSC-Container/Redesign/Utilities/Helpers/Unleash/` | Declaracion central de keys | Ninguna | Agregar clave candidata | Minimo |
-| `RemittanceViewModel.swift` | `SSC-Container/Redesign/Features/Remittance/ViewModels/` | Estado y delegados legacy | Alta | Seleccion, adapters async, cleanup | Significativo |
-| `RemittanceTrackingView.swift` | `SSC-Container/Redesign/Features/Remittance/Views/` | Entrada y preparation | Indirecta | Ninguna si ViewModel queda compatible | Minimo |
-| `RemittanceAvaibilityView.swift` | .../Views/ | Confirmacion de disponibilidad | Indirecta | Ninguna o ajustes de loading | Minimo |
-| `RemittancePersonalInfoView.swift` | .../Views/ | Categorias | Indirecta | Ninguna si modelos se mapean | Minimo |
-| `PaymentAccountsView.swift` | `SSC-Container/Redesign/Utilities/BaseViews/` | Seleccion de cuenta | Indirecta | Validar payload V2 | Moderado |
-| `PaymentConfirmationView.swift` | `SSC-Container/Redesign/Features/Payment/Views/` | Comprobante | Alta | Adaptar PaymentOutput V2 | Moderado |
-| `OTPViewModel.swift` | `SSC-Container/Redesign/Features/Payment/Models/` | OTP | Alta | Continuacion segun implementation | Significativo |
-| `TokenAuthenticationView.swift` | `SSC-Container/Redesign/Features/Payment/Views/` | Navegacion OTP | Indirecta | Confirmar resultados V2 | Moderado |
-| `PaymentViewModel.swift` | `SSC-Container/Redesign/Features/payment_new/Legacy/` | Comprobante legacy | Usa RemittanceViewModel | Posible adaptacion de estado | Moderado |
-| `DynatraceHelper.swift` | `SSC-Container/Redesign/Utilities/Helpers/` | Tags y atributos | Ninguna remittance directa | Diferenciacion apoyada en tags existentes | Moderado |
-| `DashboardSideMenuViewmodel.swift` | Dashboard SideMenu | Entrada remittance | `isRedesignRemittanceEnabled` | Fijar seleccion al entrar | Moderado |
-| `RemittanceViewModelTests.swift` | `SSC-SSC-ContainerTests/Redesign/Features/Remittance/ViewModels/` | Tests unitarios | `RemittanceViewModel.shared` | Casos Legacy/V2/rollback/cleanup | Moderado |
-
-## N. Pruebas existentes y futuras
-
-VERIFIED: Existe una suite unitaria para `RemittanceViewModel` en `SSC-SSC-ContainerTests/Redesign/Features/Remittance/ViewModels/RemittanceViewModelTests.swift`. Cubre errores, imagenes, formato, campos y state inicial.
-
-NOT VERIFIED: No se encontraron pruebas app para Historical, Retry, Claim, Feature Flag remittance V2, Dynatrace remittance o adapters async.
-
-Nuevas pruebas conceptuales necesarias:
-- True temporal siempre selecciona V2.
-- False selecciona Legacy.
-- Flag inexistente fallback seguro.
-- Cambio de flag durante una operacion no cambia implementation.
-- Prepare success/error/cancelacion en ambos.
-- Duplicate y proceed en V2.
-- OTP y biometria en ambos.
-- Historical local/remote/v2, multiples emissions y abandono.
-- Retry success/challenge/cleanup.
-- Claim success/error.
-- Mapeo de modelos a Views.
-- Loading no queda activo.
-- Ninguna doble navegacion.
-- Dynatrace sin nombres de cuenta/remittance sensibles.
-
-## O. Riesgos e incompatibilidades
-
-### Critical
-1. Incompatibilidad de distribucion: V2 no aparece en pod integrado. Impacto: la app no puede compilar contra V2 hoy. Solucion conceptual: actualizar SDK y validar artefactos.
-2. Operacion financiera incierta: flag puede cambiar durante OTP/duplicado. Impacto: mezcla Legacy/V2. Solucion: fijar seleccion por flujo.
-3. Estado V2 SQLite y estado Legacy Realm/manager separados. Impacto: continuation o cleanup puede leer un estado equivocado. Solucion: usar instancias y estado por flujo sin fallback financiero.
-
-### High
-1. Payment V2 devuelve `PaymentOutputModel` en vez de respuesta directa legacy.
-2. Historical V2 tiene modelo independiente y cache SQLite.
-3. Callbacks Legacy y async/await pueden duplicar navegacion o loading.
-4. Singleton `RemittanceViewModel` puede sobrevivir abandonos.
-5. Dynatrace app+SDK puede duplicar eventos.
-6. Instrumentacion actual incluye remittance number y monto en algunos tags. Impacto de privacidad.
-
-### Medium
-1. Historical no tiene View app.
-2. Retry y Claim no tienen View app.
-3. Request flow no usa Use Cases, solo muestra TODO de link.
-4. Legacy UIKit y moderno SwiftUI conviven con navegacion distinta.
-5. FeatureConfigManager solo carga flags postlogin para lista completa; no hay patron de remittance V2.
-
-### Low
-1. Textos y nombres de companias tienen normalizacion manual.
-2. Existen typos en nombres existentes como `remittanceVaucher`.
-
-## P. Propuesta de fases futuras
-
-1. Publicar y verificar que 1.209.4-RC o la nueva version incluye publicamente las clases V2.
-2. Confirmar contratos publicos reales y no usar solo el proyecto SDK local.
-3. Agregar la key temporal centralizada inicialmente con true.
-4. Agregar una seleccion de implementacion fijada al inicio del flujo.
-5. Adaptar Payment y OTP/duplicate con el menor numero posible de cambios en Views.
-6. Adaptar Historical, Retry y Claim solo despues de confirmar pantallas consumidores.
-7. Agregar Dynatrace app con diferenciar legacy/v2 sin informacion sensible.
-8. Validar rollback y limpieza de state sin repostear operaciones.
-9. Ejecutar pruebas unitarias y flujos QA.
-10. Sustituir temporal true por evaluacion Unleash.
-11. Aumentar rollout y comparar errores/duracion.
-12. Eliminar Legacy despues de aprobacion.
-
-## Q. Informacion pendiente
-
-- Clase y version exacta del framework publicado con V2.
-- Firma binaria final de V2 en el pod consumido.
-- Pantallas reales de Historical, Retry y Claim.
-- Politica remota de rollout y stickiness.
-- Comportamiento real offline de Unleash.
-- Nombres oficiales aprobados para diferenciacion Dynatrace.
-- Si existe un endpoint o flag que ya habilita remittance V2 internamente.
-- Compatibilidad exacta de PaymentOutputModel con las Views.
-- Plan de migracion de datos SQLite y Realm pendientes.
-
-## R. Evidencia de investigacion
-
-### Estado inicial
-- Rama: `feature/prp/NewRemittanceModularizedImplementation...origin/feature/prp/NewRemittanceModularizedImplementation`
-- Modificaciones preexistentes: `.DS_Store`, `Podfile`, `Podfile.lock`, proyecto/workspace, varios archivos Swift y recursos.
-
-### Estado final
-- La investigacion no modifica codigo.
-- Se elimina el archivo TXT incorrecto creado dentro del repositorio.
-- El informe completo se guarda fuera del repositorio.
-- El working tree final conserva las modificaciones preexistentes.
-
-### Evidencia de lineas
-- `Podfile:36`: dependencia `BPDCoreLibrary 1.209.4-RC`.
-- `RemittanceViewModel.swift:14-15`: instancias Legacy/Modularized.
-- `RemittanceViewModel.swift:92-103`: construccion y pago legacy modularizado.
-- `RemittanceViewModel.swift:385-463`: delegates de `RemittancePaymentUseCase`.
-- `RemittanceViewModel.swift:519-580`: delegates legacy clasico.
-- `RemittanceTrackingView.swift:160-168`: callPrepare al salir del numero.
-- `RemittanceTrackingView.swift:218-239`: pago/categorias/cuenta.
-- `RemittancePersonalInfoView.swift:49-78`: carga y seleccion de categorias.
-- `RemittanceRequestView.swift:13-18`: dos ViewModels.
-- `RemittanceRequestViewModel.swift:180-190`: TODO y evento Dynatrace.
-- `DashboardSideMenuViewmodel.swift:285-313`: entrada redisenada o legacy.
-- `UnleashKeys.swift:47-49`: claves remittance.
-- `UnleashHelper.swift:20-38`: wrapper de Feature Flags.
-- `DynatraceHelper.swift:958-975`: tags remittance.
-- `DynatraceHelper.swift:1009-1015`: reportes de acciones con multiples valores.
-- SDK legacy: interfaces con callbacks en `RemittancePaymentUseCase.swift`.
-- SDK V2 local: firmas async en `RemittancePaymentV2UseCase.swift`, `RemittanceHistoryV2UseCase.swift`, `RemittanceRetryV2UseCase.swift` y `RemittanceClaimV2UseCase.swift`.
-
-## Fin del informe
+platform :ios, '16.0'
+#source 'https://github.com/CocoaPods/Specs'
+source 'http://10.96.46.115:8081/repository/global-cocoapods/'
+source "https://bitbucket.org/grupopopular/cocoapods-specs.git"
+workspace 'SSC-Container.xcworkspace'
+use_frameworks! :linkage => :static
+
+require 'fileutils'
+require 'tmpdir'
+
+plugin 'cocoapods-art', :sources => [
+  'cocoapods-identy-finger'
+]
+
+def shared_pods
+  pod 'Firebase/Core', '8.15.0'
+  pod 'Firebase/Crashlytics', '8.15.0'
+  pod 'Firebase/RemoteConfig', '8.15.0'
+  pod 'Firebase/Messaging', '8.15.0'
+  pod 'FirebaseAuth', '8.15.0'
+  pod 'FirebaseDynamicLinks', '8.15.0'
+  pod 'FirebaseFirestore', '8.15.0'
+  pod 'Firebase/Analytics', '8.15.0'
+  pod 'SDWebImageWebPCoder', '0.9.0'
+  pod 'SVGKit'
+  pod 'CocoaLumberjack', :modular_headers => true
+  pod 'Kingfisher', '7.8.1'
+  pod 'Identy', '7.1.1'
+  pod 'Messaging-InApp-Core' , '1.8.0'
+  pod 'BlueRSA', '1.0.200'
+  pod 'Qualtrics', '2.36.0'
+
+  # VPN
+  pod 'EasyTipView', '2.0.4'
+  pod 'BlueRSA', '1.0.200'
+  pod 'SwiftJWT'
+  pod 'Singular-SDK'
+  pod 'SwiftyJSON', '5.0.2'
+  # If you get error of version not found, run pod install --repo-update while connected to VPN
+  pod 'BPDCoreLibrary', '1.209.4-RC'
+end
+
+target 'SSC-SSC-Container' do
+  shared_pods
+end
+
+target 'BPDCoreLibrary' do
+  project '../core-library-ios/BPDCoreLibrary.xcodeproj'
+  use_frameworks! :linkage => :static
+  pod 'Dynatrace', '8.343.2.1009'
+  pod 'RealmSwift', '10.54.6', :modular_headers => true
+  pod 'Realm', '10.54.6', :modular_headers => true
+  pod 'PinkButton', '1.21.6-SNAPSHOT'
+end
+
+target 'SSC-SSC-ContainerUnitTest' do
+  inherit! :search_paths
+  shared_pods
+end
+
+target 'SSC-SSC-ContainerTests' do
+  inherit! :search_paths
+  shared_pods
+end
+
+def fail_install(message)
+  raise Pod::Informative, "[SSC] #{message}"
+end
+
+def patch_grpc(installer)
+  target = installer.pods_project.targets.find { |pod_target| pod_target.name == 'gRPC-Core' }
+  return unless target
+
+  third_party = File.join(installer.sandbox.root.to_s, 'gRPC-Core', 'third_party')
+  source_names = %w[
+    bitstate.cc compile.cc dfa.cc filtered_re2.cc mimics_pcre.cc nfa.cc onepass.cc
+    parse.cc perl_groups.cc prefilter.cc prefilter_tree.cc prog.cc re2.cc regexp.cc
+    set.cc simplify.cc stringpiece.cc tostring.cc unicode_casefold.cc unicode_groups.cc
+  ]
+  sources = source_names.map { |name| File.join(third_party, 're2', 're2', name) }
+
+  if sources.any? { |path| !File.file?(path) }
+    FileUtils.mkdir_p(third_party)
+    Dir.mktmpdir('ssc-re2') do |dir|
+      archive = File.join(dir, 're2.zip')
+      url = 'http://10.96.46.115:8081/repository/zip-repo/cocoapods/re2.zip'
+      downloaded = system(
+        'curl', '-fSL', '--retry', '3', '--connect-timeout', '15',
+        '--max-time', '180', url, '-o', archive
+      )
+      fail_install('RE2 download failed') unless downloaded
+      fail_install('RE2 extraction failed') unless system('unzip', '-qo', archive, '-d', third_party)
+    end
+  end
+
+  missing_sources = sources.reject { |path| File.file?(path) }
+  unless missing_sources.empty?
+    names = missing_sources.map { |path| File.basename(path) }.join(', ')
+    fail_install("RE2 sources incomplete: #{names}")
+  end
+
+  sources.each do |path|
+    reference = installer.pods_project.files.find { |file| File.expand_path(file.real_path.to_s) == File.expand_path(path) }
+    reference ||= installer.pods_project.main_group.new_file(path)
+    target.source_build_phase.add_file_reference(reference, true)
+  end
+end
+
+post_install do |installer|
+
+  # Force all Pods to iOS 16
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '16.0'
+    end
+  end
+
+  fail_install('Could not make fix-podDependencies.sh executable') unless system('chmod', '+x', 'fix-podDependencies.sh')
+  fail_install('fix-podDependencies.sh failed') unless system('./fix-podDependencies.sh')
+
+  patch_grpc(installer)
+
+  dynatrace_duplicate_target = installer.pods_project.targets.find { |target|
+    target.name == 'Dynatrace-framework'
+  }
+
+  if dynatrace_duplicate_target
+    dynatrace_duplicate_target.shell_script_build_phases
+      .select { |phase| phase.name == '[CP] Copy XCFrameworks' }
+      .each do |phase|
+        puts "Removing duplicate Dynatrace copy phase from #{dynatrace_duplicate_target.name}"
+        phase.remove_from_project
+      end
+  end
+
+  # Remove HTTP warnings for specific pods
+  http_warning_pods = %w[BPDCoreLibrary BlueCryptor BlueECC BlueRSA DocuSign KituraContracts LoggerAPI Logging SwiftJWT SwiftyJSON]
+  installer.pods_project.targets.each do |target|
+    if http_warning_pods.include?(target.name)
+      target.build_configurations.each do |config|
+        config.build_settings['OTHER_CFLAGS'] ||= ['$(inherited)']
+        config.build_settings['OTHER_CFLAGS'] << '-w'
+      end
+    end
+    if target.name == 'BoringSSL-GRPC'
+      target.source_build_phase.files.each do |file|
+        if file.settings && file.settings['COMPILER_FLAGS']
+          flags = file.settings['COMPILER_FLAGS'].split
+          flags.reject! { |flag| flag == '-GCC_WARN_INHIBIT_ALL_WARNINGS' }
+          file.settings['COMPILER_FLAGS'] = flags.join(' ')
+        end
+      end
+    end
+  end
+end
+ 
