@@ -1,32 +1,443 @@
- Tu informe final quedó truncado. Completa la entrega del resultado de la auditoría sin repetir la investigación ni realizar nuevas modificaciones.
+INFORME FINAL DE AUDITORIA ESTATICA
+Integracion RemittancePaymentV2 en SSC-Container
 
-Necesito conocer:
+Ubicacion de este informe:
+/Users/joscarmota/Desktop/Remesas/RemittanceModularized/Informe_Auditoria_RemittancePaymentV2.txt
 
-1. Resultado completo de la auditoría estática.
-2. Problemas encontrados y correcciones realizadas.
-3. Matriz de cumplimiento de los criterios originales.
-4. Matriz comparativa de eventos y atributos Dynatrace Legacy/V2.
-5. Cantidad de print agregados con el prefijo "RemittanceV2 |", sus ubicaciones y confirmación de que están protegidos mediante #if DEBUG.
-6. Inventario de pruebas unitarias implementadas.
-7. Archivos modificados y justificación.
-8. Confirmación de que Legacy conserva su comportamiento.
-9. Ubicación exacta de la Feature Flag temporal y cómo cambiarla a false para probar Legacy.
-10. Limitaciones y riesgos pendientes.
+El informe esta fuera de app-popular-ios y el directorio de destino no es un
+repositorio Git. No contiene cambios de codigo.
 
-Explica especialmente el mecanismo implementado para bloquear nuevas operaciones después de un pago con resultado desconocido:
+ALCANCE Y VALIDACION
+====================
 
-- Dónde se conserva ese estado.
-- Cuándo se libera.
-- Qué ocurre al abandonar el flujo.
-- Qué ocurre al cerrar sesión.
-- Qué ocurre al reiniciar la aplicación.
-- Si afecta únicamente a la remesa involucrada o a todas las operaciones de remesas.
-- Si existe algún riesgo de bloqueo indefinido para el usuario.
+Se completo una inspeccion estatica de la implementacion de RemittancePaymentV2,
+sus rutas Legacy, autenticacion, estados financieros, telemetria Dynatrace,
+integracion de la Feature Flag, vistas SwiftUI relacionadas y pruebas unitarias.
 
-No realices cambios adicionales por el momento. Solo necesito conocer el estado final de la implementación.
+No se compilo la app ni el SDK. No se ejecutaron pruebas, CocoaPods, resolucion de
+Swift Package Manager, simuladores ni comandos que cambien la infraestructura.
+La unica validacion ejecutada fue git diff --check sobre archivos relacionados;
+termino sin errores de whitespace. No se afirma que la app compile ni que las
+pruebas pasen.
 
-NO COMPILAR.
-NO EJECUTAR PRUEBAS.
-NO MODIFICAR DEPENDENCIAS.
+Se encontraron y corrigieron durante esta revision:
 
-Yo realizaré personalmente las validaciones desde Xcode utilizando un dispositivo físico.
+1. Un resultado financiero desconocido podia perder su estado al entrar en otro
+   flujo. Ahora RemittanceViewModel conserva un indicador en memoria, bloquea
+   startNewRemittanceFlow y clearData, y vuelve a mostrar el aviso.
+2. Se restablecieron para V2 los atributos historicos aplicables de remesa en los
+   eventos Dynatrace, incluyendo numero y monto. No se eliminaron atributos
+   existentes ni se cambiaron nombres historicos de eventos.
+3. Se agregaron 50 print temporales con el prefijo requerido, protegidos por
+   #if DEBUG y sin valores financieros, credenciales ni datos de cuenta.
+4. Se agrego un caso unitario estatico para comprobar que un resultado desconocido
+   impide iniciar otra remesa dentro del mismo proceso.
+
+RESULTADO DE LA AUDITORIA
+=========================
+
+La ruta V2 esta conectada al flujo de pago existente, con seleccion centralizada,
+autenticacion OTP/biometrica, confirmacion explicita de duplicados, manejo
+conservador de resultados ambiguos, limpieza del estado local y telemetria
+identificada. La ruta Legacy se conserva cuando la evaluacion de la flag es
+false; los cambios a su telemetria son aditivos y solo agregan la identificacion
+de implementacion/flag.
+
+La implementacion no debe considerarse completamente validada ni lista para
+produccion. Hay bloqueos y riesgos pendientes:
+
+- El bloqueo de un resultado desconocido solo vive en memoria. No hay consulta
+  definitiva de estado ni conciliacion en el flujo actual del SDK.
+- La flag real de Unleash aun no esta conectada; su evaluador devuelve true.
+- La navegacion mientras una solicitud sigue en vuelo no cancela la solicitud.
+- Las pruebas y el comportamiento en dispositivo fisico siguen pendientes.
+- El arbol de trabajo ya tenia cambios de infraestructura y del SDK fuera de
+  esta auditoria; no se revirtieron.
+
+MATRIZ DE CUMPLIMIENTO
+======================
+
+Criterio                                      Estado
+--------------------------------------------  -------------------------
+Seleccion Legacy/V2 centralizada              IMPLEMENTED
+Flag temporal centralizada en true            IMPLEMENTED
+Conexion futura con Unleash                    STATICALLY REVIEWED
+Firmas SDK de operaciones llamadas             STATICALLY REVIEWED
+Async/await y actualizaciones en MainActor      STATICALLY REVIEWED
+Conservacion de la ruta Legacy                 STATICALLY REVIEWED
+Autenticacion OTP V2                            IMPLEMENTED
+Autenticacion biometrica V2                     IMPLEMENTED
+Duplicados con confirmacion explicita            IMPLEMENTED
+No repetir payment al continuar duplicado        IMPLEMENTED
+Errores de autenticacion separados del pago     STATICALLY REVIEWED
+Resultados financieros desconocidos             IMPLEMENTED en proceso activo
+Bloqueo de nuevas remesas tras resultado incierto IMPLEMENTED en proceso activo
+Persistencia del bloqueo entre reinicios        BLOCKED
+Limpieza de estado local                        STATICALLY REVIEWED
+Respuesta tardia/concurrencia                   PENDING DEVICE VALIDATION
+Telemetria historica Legacy/V2                  STATICALLY REVIEWED
+Logs temporales DEBUG                            IMPLEMENTED
+Suite unitaria                                  PENDING DEVICE VALIDATION
+Compilacion y pruebas                            PENDING DEVICE VALIDATION
+Integracion de getRemittance en esta ruta        NOT APPLICABLE actualmente
+Uso de History/Retry/Claim en pago               NOT APPLICABLE a este flujo
+
+Firmas del SDK:
+Las operaciones que usa el adaptador de la app (preparePayment, getCategoryList,
+getCategoryListDetail, payment, proceedWithPayment, validaciones OTP/biometrica y
+leavePaymentProcess) concuerdan estaticamente con las firmas publicas inspeccionadas
+en BPDCoreLibrary.
+
+RemittancePaymentV2UseCase tambien expone getRemittance, pero no existe una
+invocacion de ese metodo en el flujo de pago actual ni esta incluido en el
+protocolo adaptador de la app. No se agregaron llamadas o logs ficticios.
+RemittanceHistoryV2UseCase, RemittanceRetryV2UseCase y RemittanceClaimV2UseCase
+son APIs publicas, pero no se consumen en esta funcionalidad de pago.
+
+DETALLE DEL BLOQUEO POR RESULTADO DESCONOCIDO
+============================================
+
+Estado y ubicacion:
+- RemittanceViewModel contiene hasUnresolvedV2PaymentOutcome, un Bool de instancia.
+- La vista usa RemittanceViewModel.shared, por lo que el valor se conserva entre
+  vistas mientras esa instancia singleton y el proceso de la app sigan vivos.
+- markV2PaymentOutcomeUnknown establece el valor en true.
+- startNewRemittanceFlow impide iniciar una remesa nueva y activa de nuevo el
+  aviso showV2PaymentOutcomeUnknown.
+- clearData tambien se niega a limpiar el estado cuando el indicador sigue true.
+
+Cuando se libera:
+- No existe una ruta de produccion que ponga el indicador en false despues de
+  que se marque un resultado desconocido.
+- Aceptar el aviso solo lo oculta temporalmente; acknowledgeV2PaymentOutcomeUnknown
+  no resuelve ni limpia el indicador.
+- Abandonar el flujo tampoco lo limpia. Puede programar leavePaymentProcess para
+  limpiar estado pendiente local del SDK, pero esa limpieza no confirma si el
+  servidor proceso el pago.
+- Solo una nueva instancia/proceso vuelve a inicializar el Bool en false. Las
+  pruebas tambien lo restablecen manualmente en su setup/teardown.
+
+Abandono y sesion:
+- Si se abandona sin una solicitud en vuelo, se restablecen estados de navegacion
+  y se intenta limpiar el estado pendiente del SDK; el bloqueo por resultado
+  desconocido permanece.
+- Si hay una solicitud V2 en vuelo, abandonV2PaymentFlow retorna sin modificar el
+  flujo. Algunas acciones de navegacion llaman esa funcion y luego navegan de
+  todos modos; la respuesta puede llegar cuando la vista original ya no esta
+  visible.
+- No se encontro una limpieza del indicador al cerrar sesion. Como es estado del
+  singleton, puede continuar bloqueando remesas despues de logout/login dentro
+  del mismo proceso.
+
+Alcance del bloqueo:
+- No se guarda el numero de remesa, identificador de operacion ni usuario junto
+  con el Bool.
+- Por eso bloquea globalmente todos los nuevos flujos RemittancePaymentV2 de esa
+  instancia, no solo la remesa que quedo incierta.
+- Puede dejar al usuario bloqueado indefinidamente durante la vida del proceso,
+  incluso tras logout. No existe una accion de conciliacion que permita liberar
+  el bloqueo con seguridad.
+- Al reiniciar la aplicacion, el estado no persistido desaparece; el usuario
+  podria volver a enviar la remesa aunque el resultado anterior siga sin
+  confirmarse.
+
+Conclusion de seguridad financiera:
+El bloqueo protege contra un reintento dentro del proceso actual, pero no ofrece
+idempotencia persistente ni conciliacion entre ejecuciones. BPDCoreLibrary no
+proporciona en esta ruta una consulta confirmada del resultado final. Hace falta
+una decision del equipo sobre un mecanismo de consulta/resolucion antes de
+garantizar el caso tras reinicio; no se inventaron codigos ni conciliaciones.
+
+MATRIZ COMPARATIVA DE DYNATRACE
+==============================
+
+Evento historico:
+REMITTANCE PAYMENT IMPLEMENTATION
+
+Legacy:
+Implementation=Legacy, Feature Flag=false, Operation=flowEntry, Result=Legacy.
+V2:
+Implementation=V2, Feature Flag=true, Operation=flowEntry, Result=V2.
+Uso:
+Identifica la seleccion central de la implementacion. No cambia nombres de
+eventos historicos.
+
+Evento historico:
+CONSULTA REMESA
+
+Atributos historicos Legacy:
+entidad remesadora, Número de remesa, moneda, Monto, Estado.
+
+Atributos V2:
+Se conservan los anteriores y se agregan Implementation, Feature Flag,
+Operation y Result.
+
+Evento historico:
+REMITTANCE ACCEPTANCE
+
+Atributos historicos Legacy:
+Remittance entity, Remitance number, Remittance currency [con espacio final],
+Remittance amount, Remittance_Status.
+
+Atributos V2:
+Conserva esos campos y agrega Implementation, Feature Flag, Operation y Result.
+Tambien conserva los campos Remittance Number y Remittance Amount utilizados
+por el evento final historico.
+
+Evento historico:
+BPD-REMITTANCE-PAYMENT
+
+Atributos historicos Legacy:
+Payment Status, Account type destination deposit, Remittance Entity,
+Remittance Number, Remittance Currency, Remittance Amount, Remittance Status,
+Action Date.
+
+Atributos V2:
+Emite el mismo nombre de evento y conserva esos atributos; agrega Implementation
+y Feature Flag. Los estados de pago enviados son los estados historicos de
+deposito exitoso, pago sin deposito o error general.
+
+Eventos historicos:
+REMESA BPD PAGADA Y DEPOSITADA
+REMESA BPD PAGADA SIN DEPÓSITO
+
+Legacy:
+Se preservan los nombres y ahora se agregan unicamente Implementation y
+Feature Flag como identificacion.
+V2:
+Se preservan los nombres y se registran los atributos de implementacion y los
+datos historicos pertinentes del pago.
+
+Evento historico:
+REMESA BPD PAGO FALLIDO
+
+Se conserva el nombre. En V2, el evento incluye identificacion de implementacion,
+resultado y codigo de error cuando esta disponible. Un resultado no reconocido
+se mantiene como desconocido, no como rechazo financiero confirmado.
+
+Evento historico:
+COMPROBANTE REMESA
+
+Se conserva el nombre y el uso existentes; no se agregaron atributos financieros.
+
+No se retiro numero de remesa, monto ni otros atributos historicos. Los nuevos
+print no registran ninguno de esos valores. Como riesgo separado, el numero de
+remesa y el monto siguen viajando a Dynatrace conforme al contrato existente; el
+equipo responsable debe confirmar autorizacion y retencion de esos datos.
+
+PRINT TEMPORALES
+================
+
+Cantidad:
+50 sentencias print con texto que comienza exactamente con "RemittanceV2 |".
+- 49 estan en RemittanceViewModel.swift.
+- 1 esta en PaymentConfirmationView.swift.
+
+Proteccion:
+Todas las sentencias agregadas estan dentro de #if DEBUG y #endif. Sus mensajes
+son estaticos; no imprimen montos, numeros de remesa, cuentas, tokens,
+credenciales, metadatos sensibles ni payloads.
+
+Inventario por archivo/metodo:
+
+RemittanceViewModel.swift
+- startNewRemittanceFlow:
+  FeatureFlag | Enabled; Flow | V2 selected; Flow | Legacy selected;
+  Flow | Started.
+- callPrepare y preparePaymentResult:
+  PreparePayment | Started; Success; Failed.
+- getCategoryList:
+  GetCategoryList | Started; Success; Failed.
+- getOptionsForCategoryList:
+  GetCategoryListDetail | Started; Success.
+- callPaymentService:
+  Payment | Started; Repeated submission blocked.
+- handleV2PaymentResult:
+  Payment | Duplicate detected; Duplicate | Confirmation requested;
+  Payment | Authentication required; OTP | Challenge received;
+  Biometric | Challenge received; OTP/Biometric | Validation succeeded.
+- proceedWithV2PaymentAfterDuplicateConfirmation:
+  Duplicate | Confirmed; ProceedWithPayment | Started.
+- cancelV2DuplicatePayment:
+  Duplicate | Cancelled.
+- abandonV2PaymentFlow:
+  Flow | Abandoned (solo cuando el metodo puede abandonar efectivamente, no si
+  una solicitud V2 sigue en vuelo).
+- validateV2TokenAuthentication y handleV2PaymentError:
+  OTP | Validation started; Validation failed; Pending challenge preserved.
+- validateV2BiometricAuthentication y handleV2PaymentError:
+  Biometric | Validation started; Validation failed.
+- applyFinalV2PaymentResponse:
+  Payment | Completed; Completed without deposit; Flow | Completed.
+- finishV2PaymentAsFailure y markV2PaymentOutcomeUnknown:
+  Payment | Rejected; Payment | Unknown outcome.
+- scheduleV2PaymentCleanup:
+  Cleanup | Started; Completed; Failed.
+- executeV2Operation:
+  Concurrency | Stale response ignored.
+- trackImplementation y trackV2FinalPaymentTelemetry:
+  Dynatrace | Implementation event requested; Payment event requested;
+  Error event requested.
+
+PaymentConfirmationView.swift
+- onTransactionSuccess:
+  Navigation | Receipt displayed.
+
+No se agregaron logs GetRemittance | Started/Success porque el flujo de pago
+actual no llama a getRemittance. No se agregaron logs en el body de SwiftUI, para
+evitar repeticion por renderizados.
+
+INVENTARIO DE PRUEBAS UNITARIAS
+===============================
+
+El archivo RemittanceViewModelTests.swift contiene 65 funciones test en total.
+Entre los casos V2 implementados:
+
+- Flag true selecciona V2; flag false selecciona Legacy.
+- La seleccion no cambia cuando cambia el evaluador durante el flujo.
+- Volver a aparecer la vista conserva el flujo en curso.
+- Un resultado desconocido bloquea iniciar otra remesa.
+- Un duplicado requiere confirmacion explicita.
+- La continuacion del duplicado solo ejecuta proceedWithPayment.
+- Solo respuestas financieras terminales conocidas se marcan como exitosas.
+- Account deposit error se conserva como pago terminal sin deposito.
+- Evento de pago sin OperationResult se clasifica como desconocido.
+- Rechazo OTP y error de servicio conservan el challenge.
+- Error tecnico del pago no se presenta como rechazo confirmado.
+- Error de negocio conocido se presenta como fallo terminal.
+- Codigo no mapeado permanece desconocido.
+- Fallo de consulta de categorias usa su propio estado de alerta.
+- Categoria se obtiene del UseCase inyectado.
+
+No hay cobertura exhaustiva de errores de cleanup/reintento, respuestas tardias,
+concurrencia, datos Dynatrace o persistencia del bloqueo. Ninguna prueba se
+ejecuto.
+
+ARCHIVOS DE LA IMPLEMENTACION REVISADA
+======================================
+
+- SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceViewModel.swift
+  Seleccion de implementacion, llamadas V2, estados financieros, telemetria,
+  logs DEBUG y bloqueo en memoria tras resultado desconocido.
+- SSC-Container/Redesign/Features/Remittance/Views/RemittanceTrackingView.swift
+  Inicio central del flujo, abandono y aviso de resultado desconocido bloqueante.
+- SSC-Container/Redesign/Features/Remittance/Views/RemittanceAvaibilityView.swift
+  Errores de consulta de categorias separados del aviso de cuenta DOP; limpieza
+  al salir.
+- SSC-Container/Redesign/Features/Remittance/Views/RemittancePersonalInfoView.swift
+  Presentacion de errores de categorias y limpieza al cancelar.
+- SSC-Container/Redesign/Features/Payment/Views/PaymentConfirmationView.swift
+  Continuacion V2, duplicados, autenticacion, resultado desconocido y log de
+  recibo.
+- SSC-Container/Redesign/Features/Payment/Views/TokenAuthenticationView.swift
+  Validacion OTP V2 y separacion entre credencial invalida y error del servicio.
+- SSC-Container/Redesign/Features/Payment/Models/OTPViewModel.swift
+  Atributos Implementation/Feature Flag agregados a telemetria remesa Legacy;
+  los atributos historicos se conservan.
+- SSC-Container/Redesign/Features/BiometricAuthentication/ViewModel/BiometricViewModel.swift
+  Validacion biometrica Core Library para Remittance V2, condicionada al flujo.
+- SSC-Container/Redesign/Features/BiometricAuthentication/Views/BiometricTermsConditionView.swift
+  Acceso de remesa V2 a biometria y navegacion de retorno.
+- SSC-Container/Redesign/Utilities/Helpers/Unleash/UnleashKeys.swift
+  Clave remittancePaymentV2.
+- SSC-Container/Redesign/Utilities/Helpers/DynatraceHelper.swift
+  Nombre del evento de identificacion de implementacion.
+- SSC-SSC-ContainerTests/Redesign/Features/Remittance/ViewModels/RemittanceViewModelTests.swift
+  Fakes y casos unitarios Legacy/V2, incluyendo el bloqueo por resultado incierto.
+
+No se crearon nuevas vistas, ViewModels ni archivos de codigo. No se modifico el
+SDK durante esta auditoria.
+
+UBICACION DE FEATURE FLAG Y PRUEBA LEGACY
+=========================================
+
+Ubicacion:
+SSC-Container/Redesign/Features/Remittance/ViewModels/RemittanceViewModel.swift
+Propiedad remittanceV2FeatureFlagEvaluator, inicializada actualmente con una
+closure que devuelve true. startNewRemittanceFlow la evalua una sola vez por
+flujo.
+
+Para una prueba manual Legacy:
+Cambiar temporalmente el retorno de esa closure de true a false. Al iniciar un
+nuevo flujo, selectedPaymentImplementation queda en Legacy y las llamadas siguen
+la ruta modularizada existente. Restaurar true despues de la prueba. Esto no es
+la conexion de produccion a Unleash; la clave existe en UnleashKeys.swift, pero
+la evaluacion real sigue pendiente.
+
+COMPORTAMIENTO LEGACY Y ALCANCE
+===============================
+
+La ruta de pago Legacy continua en los mismos UseCases; no se reemplazo su
+autenticacion ni su comportamiento de pago. El selector central devuelve Legacy
+cuando el evaluador temporal devuelve false. Los cambios sobre telemetria Legacy
+son aditivos: agregan Implementation/Feature Flag y no eliminan atributos previos.
+El print de seleccion Legacy esta unicamente en startNewRemittanceFlow.
+
+Los cambios funcionales estan en componentes SwiftUI y ViewModels remesa/pago/
+biometria con ramas condicionadas por remittanceNew o isV2PaymentSelected. No se
+modificaron reglas de negocio del SDK, Realm, RSA ni Risk Management en esta
+auditoria. No se agregaron dependencias.
+
+ESTADO DEL WORKTREE Y CAMBIOS PREEXISTENTES
+==========================================
+
+La auditoria no cambio dependencias, Podfiles ni configuraciones. Al inspeccionar
+el estado ya existian cambios en el worktree app-popular-ios relacionados con
+Podfile/Podfile.lock, proyecto/workspace, Package.resolved, plists, entitlements y
+otros componentes ajenos a esta revision. No se revirtieron.
+
+El directorio hermano core-library-ios tambien aparecia modificado: project.pbxproj,
+SessionManager.swift, BundleIdUtil.swift, Package.resolved eliminado y build-local/
+sin seguimiento. Esos cambios no fueron realizados por esta auditoria; deben
+revisarse por separado antes de afirmar que el arbol global del SDK esta limpio.
+
+RIESGOS PENDIENTES
+==================
+
+1. Bloqueo global e indefinido en el proceso:
+   hasUnresolvedV2PaymentOutcome no esta asociado a una remesa ni a un usuario,
+   no se libera al cerrar sesion y puede impedir todas las remesas de otro usuario
+   en el mismo proceso.
+2. El reinicio elimina la proteccion:
+   el Bool no se persiste; una nueva ejecucion puede volver a permitir otro pago
+   sin conocer el resultado anterior.
+3. No hay conciliacion:
+   leavePaymentProcess limpia estado local, pero no demuestra el resultado remoto.
+4. Abandono durante una solicitud:
+   abandonV2PaymentFlow retorna si hay una solicitud en vuelo; las vistas pueden
+   navegar igualmente y la respuesta puede llegar sin la pantalla que la consume.
+5. Resultado de servicio no reconocido:
+   permanece ambiguo intencionalmente. Falta un mapa oficial de codigos o una
+   consulta de estado del servidor.
+6. Flag de Unleash sin conectar:
+   la flag se mantiene temporalmente en true.
+7. Telemetria:
+   numero de remesa y monto son atributos ya existentes y se conservaron; revisar
+   autorizacion y retencion con el equipo responsable.
+8. Compilacion, pruebas y dispositivo:
+   no validados por instruccion expresa.
+
+ESCENARIOS PARA VALIDAR EN DISPOSITIVO FISICO
+============================================
+
+- Ejecutar V2 con la flag true y Legacy con el evaluador temporal false.
+- Preparacion exitosa, remesa no encontrada y error de servicio.
+- Carga/errores de categoria y detalle.
+- Doble toque de pago, duplicado cancelado y duplicado confirmado; comprobar que
+  la confirmacion llama proceedWithPayment y no repite payment.
+- OTP automatico/manual: token invalido, error del servicio, reintento y exito.
+- Biometria: challenge, rechazo/error y exito.
+- Respuesta exitosa, Account deposit error, rechazo conocido y timeout ambiguo.
+- Tras resultado ambiguo, intentar otra remesa y comprobar que el aviso bloquea.
+- Abandonar durante cada solicitud y observar donde llega la respuesta tardia.
+- Cleanup exitoso/fallido y reintento de cleanup antes de otro pago.
+- Cerrar sesion y volver a entrar despues de un resultado ambiguo: actualmente el
+  bloqueo sigue vivo en el proceso y puede afectar al nuevo usuario.
+- Reiniciar la app despues de un resultado ambiguo: actualmente el Bool vuelve a
+  false; no interpretar ese reinicio como confirmacion financiera.
+- Comparar nombres y atributos Dynatrace Legacy/V2, incluyendo numero y monto.
+- Filtrar la consola Xcode por "RemittanceV2 |" y confirmar ausencia de datos
+  financieros o credenciales.
+
+No ejecutar pagos financieros reales. Utilizar solo el ambiente y los datos de
+prueba autorizados por el equipo.
