@@ -1,199 +1,555 @@
-Retomaré desde el workspace compartido y completaré SDK y app; si aparece un bloqueo real, lo aislaré sin tocar código fuente.
+Integración de RemittancePaymentV2 en SSC-Container
 
-Ran terminal command: xcodebuild -workspace SSC-Container.xcworkspace -scheme BPDCoreLibrary -sdk iphonesimulator -configuration Debug -derivedDataPath '../core-library-ios/build-local' build CODE_SIGNING_ALLOWED=NO
+1. Contexto
 
-"Stop Terminal Session" failed
-Completed with input: {
-  "command": "stop",
-  "description": "Stop hung shared workspace package resolution"
-}
-Tool execution failed: "shellId": Required
+Hemos completado la refactorización del módulo RemittancePayment dentro de BPDCoreLibrary.
 
-Stop Terminal Session
-Completed with input: {
-  "shellId": "64"
-}
+Actualmente, el SDK local expone las siguientes interfaces públicas:
 
-La resolución compartida está intentando acceder a paquetes remotos de la app. Para obtener una validación limpia, separo primero el build del SDK usando su propio workspace y sus Pods locales.
+- RemittancePaymentV2UseCase.
+- RemittanceHistoryV2UseCase.
+- RemittanceRetryV2UseCase.
+- RemittanceClaimV2UseCase.
 
-Ran terminal command: xcodebuild -workspace ../core-library-ios/BPDCoreLibrary.xcworkspace -scheme BPDCoreLibrary -sdk iphonesimulator -configuration Debug -derivedDataPath '../core-library-ios/build-local' build CODE_SIGNING_ALLOWED=NO
+El SDK local ya está integrado en el workspace de SSC-Container y se ha confirmado la disponibilidad de las interfaces V2.
 
-Ran terminal command: tail -100 /var/folders/3d/ry_k97_1259_y61hzp4hbr740000gn/T/1798387882777-copilot-tool-output-77509-487040e2-5dbe-4125-b86a-8a43c9a9b8bd.txt
+Utiliza como base toda la investigación previamente realizada sobre las vistas, ViewModels, navegación, autenticación, Unleash y Dynatrace del módulo de remesas.
 
-Ran terminal command: rg -n "(^| )(error:|warning:|failed|Could not|No such|BUILD SUCCEEDED|BUILD FAILED|Unable to resolve)" /var/folders/3d/ry_k97_1259_y61hzp4hbr740000gn/T/1798387882777-copilot-tool-output-77509-487040e2-5dbe-4125-b86a-8a43c9a9b8bd.txt | tail -120
+En esta fase debes implementar la integración funcional de V2 dentro de la aplicación.
 
-Ran terminal command: find ../core-library-ios/build-local -type f -name 'BPDCoreLibrary.framework' -o -type d -name 'BPDCoreLibrary.framework' 2>/dev/null | sort | tail -20
+No debes volver a investigar ni modificar la infraestructura de distribución del SDK, CocoaPods o Swift Package Manager, salvo reportar un bloqueo que impida validar la implementación.
 
-Ran terminal command: find ../core-library-ios/build-local -type f -path '*BPDCoreLibrary.swiftinterface' -o -path '*BPDCoreLibrary.private.swiftinterface' 2>/dev/null | sort | tail -20
+2. Objetivo principal
 
-Ran terminal command: rg -n "BUILD (SUCCEEDED|FAILED)|\*\* BUILD" /var/folders/3d/ry_k97_1259_y61hzp4hbr740000gn/T/1798387882777-copilot-tool-output-77509-487040e2-5dbe-4125-b86a-8a43c9a9b8bd.txt
+Adaptar el flujo actual de remesas para que pueda trabajar indistintamente con:
 
-Ran terminal command: rg -n "error:" /var/folders/3d/ry_k97_1259_y61hzp4hbr740000gn/T/1798387882777-copilot-tool-output-77509-487040e2-5dbe-4125-b86a-8a43c9a9b8bd.txt | tail -50
+- RemittancePaymentUseCase: implementación Legacy modularizada actualmente utilizada.
+- RemittancePaymentV2UseCase: nueva implementación basada en async/await.
 
-Search for `RemittancePaymentV2UseCase|RemittanceHistoryV2UseCase|RemittanceRetryV2UseCas...`
+La selección se realizará mediante una Feature Flag a nivel de la aplicación.
 
-Ran terminal command: find ../core-library-ios/build-local/Build/Products/Debug-iphonesimulator/BPDCoreLibrary.framework -maxdepth 3 -type f -print | sort | sed -n '1,60p'
+Ambas implementaciones deben coexistir, permitiendo que en el futuro podamos habilitar progresivamente V2 para determinados porcentajes de usuarios mediante Unleash.
 
-El SDK local ya compila con éxito y contiene las cuatro interfaces V2 públicas. Ahora resolveré el bloque de caché Git de SwiftPM y validaré el build de la app.
+La integración debe conservar la experiencia actual del usuario.
 
-Ran terminal command: git config --global --get-all safe.bareRepository >/dev/null 2>&1 || true; git config --global safe.bareRepository all; xcodebuild -workspace SSC-Container.xcworkspace -scheme SSC-SSC-Container -sdk iphonesimulator -configuration Debug -derivedDataPath build-local-app build CODE_SIGNING_ALLOWED=NO
+3. Reglas generales obligatorias
 
-Stop Terminal Session
-Completed with input: {
-  "shellId": "73"
-}
+- Mantener la arquitectura y el estilo de programación existente en SSC-Container.
+- Respetar la organización, indexación, nomenclatura y separación de responsabilidades del proyecto.
+- Utilizar las implementaciones existentes como referencia.
+- Aplicar SOLID, KISS, DRY y YAGNI.
+- No introducir sobreingeniería.
+- No duplicar vistas.
+- No duplicar ViewModels completos.
+- No modificar innecesariamente componentes compartidos.
+- No modificar el módulo Legacy dentro del SDK.
+- No modificar RemittancePaymentV2 para solucionar problemas propios de la aplicación.
+- No modificar el flujo UIKit antiguo.
+- No introducir nuevas dependencias.
+- No modificar Podfile ni configuraciones de distribución.
+- No realizar commits, push ni merge.
+- No ejecutar operaciones financieras reales.
+- Todo código, comentarios y documentación técnica dentro del código deben estar en inglés.
+- Los nuevos archivos Swift deben contener el encabezado habitual de Xcode con Joscar Mota como autor y la fecha real de creación.
 
-Ran terminal command: git config --show-origin --get-all safe.bareRepository || true
+4. Referencias de implementación
 
-Ran terminal command: git config --system --get-all safe.bareRepository || true
+Utiliza como referencia los patrones encontrados durante la investigación, especialmente:
 
-Ran terminal command: git config --global --get-all safe.bareRepository || true
+- SoftTokenProviding.swift.
+- UnifiedPaymentViewModel.
+- ExpressExecutionHandler.
+- OtherBankExpressExecutionHandler.
+- PaymentExecutionHandler.
+- UnleashKeys.
+- UnleashHelper.
+- FeatureConfigManager.
+- DynatraceHelper.
+- DynatraceActions.RemittanceFlow.
 
-Ran terminal command: rg -n "safe\.bareRepository|explicit" /var/folders/3d/ry_k97_1259_y61hzp4hbr740000gn/T 2>/dev/null | head
+SoftTokenProviding.swift debe servir como referencia principal para comprender cómo la aplicación mantiene dos implementaciones coexistiendo mediante una Feature Flag.
 
-El bloqueo es el caché Git de SwiftPM (`safe.bareRepository=explicit`), no una dependencia del proyecto. Probaré el build usando la resolución ya fijada en `Package.resolved`, sin actualizaciones automáticas.
+No copies literalmente responsabilidades, atributos o nombres relacionados con tokens. Adapta únicamente los patrones que correspondan al flujo de remesas.
 
-Stop Terminal Session
-Completed with input: {
-  "shellId": "73"
-}
+5. Identificación de las generaciones de Remesas
 
-Ran terminal command: xcodebuild -workspace SSC-Container.xcworkspace -scheme SSC-SSC-Container -sdk iphonesimulator -configuration Debug -derivedDataPath build-local-app build CODE_SIGNING_ALLOWED=NO -disableAutomaticPackageResolution -skipPackagePluginValidation
+Debes mantener claramente diferenciadas las tres generaciones existentes:
 
-Stop Terminal Session
-Completed with input: {
-  "shellId": "78"
-}
+1. Flujo antiguo UIKit.
+2. Flujo SwiftUI con RemittancePaymentUseCase.
+3. Flujo SwiftUI con RemittancePaymentV2UseCase.
 
-Usaré un wrapper temporal fuera del repositorio que elimine el override `safe.bareRepository=explicit` solo durante la resolución de SwiftPM, sin modificar paquetes ni proyectos. Después retiraré el wrapper.
+La nueva Feature Flag solamente debe seleccionar entre las generaciones 2 y 3.
 
-Edit 
+No debe seleccionar el flujo UIKit.
 
-Ran terminal command: mkdir -p '/Users/joscarmota/.copilot/session-state/57e38d04-85e1-4811-bada-a2a9e2b67e0b/files/git-wrapper-bin' && cp '/Users/joscarmota/.copilot/session-state/57e38d04-85e1-4811-bada-a2a9e2b67e0b/files/git-swiftpm-wrapper' '/Users/joscarmota/.copilot/session-state/57e38d04-85e1-4811-bada-a2a9e2b67e0b/files/git-wrapper-bin/git' && chmod +x '/Users/joscarmota/.copilot/session-state/57e38d04-85e1-4811-bada-a2a9e2b67e0b/files/git-wrapper-bin/git' && PATH="/Users/joscarmota/.copilot/session-state/57e38d04-85e1-4811-bada-a2a9e2b67e0b/files/git-wrapper-bin:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all xcodebuild -workspace SSC-Container.xcworkspace -scheme SSC-SSC-Container -sdk iphonesimulator -configuration Debug -derivedDataPath build-local-app build CODE_SIGNING_ALLOWED=NO -disableAutomaticPackageResolution -skipPackagePluginValidation
+No debes sustituir RemittancePaymentUseCase por RemittanceUseCase, ya que representan implementaciones diferentes.
 
-Read Terminal
-Completed with input: {
-  "shellId": "79",
-  "delay": 180
-}
+6. Feature Flag temporal
 
-Stop Terminal Session
-Completed with input: {
-  "shellId": "79"
-}
+Integra una nueva Feature Flag siguiendo las convenciones existentes de Unleash dentro de la aplicación.
 
-La compilación de app llegó a resolver paquetes remotos y quedó bloqueada en una actualización de `lottie-ios`; el build del SDK ya está confirmado. Limpiaremos el wrapper temporal y validaré enlaces/artefactos restantes.
+Nombre propuesto:
 
-Edit 
+"remittancePaymentV2"
 
-Ran terminal command: rm -rf '/Users/joscarmota/.copilot/session-state/57e38d04-85e1-4811-bada-a2a9e2b67e0b/files/git-wrapper-bin'; git config --global --unset-all safe.bareRepository || true
+La clave debe quedar centralizada junto con las demás claves de Unleash, respetando el patrón de UnleashKeys.
 
-Search for `BPDCoreLibrary|1\.209\.4-RC`
+Como esta Feature Flag todavía no existe en el servidor de Unleash, su evaluación debe retornar temporalmente true.
 
-Ran terminal command: ruby -rxcodeproj -e 'p=Xcodeproj::Project.open("SSC-Container.xcodeproj"); p.targets.each{|t| names=t.dependencies.map{|d| d.name rescue d.target_proxy.remote_info rescue ""}; count=t.frameworks_build_phase.files.count{|bf| bf.display_name.to_s.include?("BPDCoreLibrary")}; puts "#{t.name}: deps=#{names.join(",")}; bpd_links=#{count}" }'
+El comportamiento será:
 
-Ran terminal command: rg -n "BUILD SUCCEEDED|BUILD FAILED|error:" /var/folders/3d/ry_k97_1259_y61hzp4hbr740000gn/T/1798387882777-copilot-tool-output-77509-487040e2-5dbe-4125-b86a-8a43c9a9b8bd.txt | tail -20
+- true: utilizar RemittancePaymentV2UseCase.
+- false: utilizar RemittancePaymentUseCase.
 
-Ran terminal command: git --no-pager status --short --branch
+Debe existir un único punto centralizado de evaluación.
 
-Ran terminal command: rm -rf build-local-app
+No distribuyas valores hardcodeados en múltiples vistas o ViewModels.
 
-"Read" failed
-Completed with input: {
-  "path": "/Users/joscarmota/Desktop/Remesas/core-library-ios/build-local/Build/Products/Debug-iphonesimulator/BPDCoreLibrary.framework/Modules/BPDCoreLibrary.swiftmodule/arm64-apple-ios-simulator.swiftinterface",
-  "view_range": [
-    6218,
-    6252
-  ]
-}
-Tool execution failed: Path does not exist
+Cuando la Feature Flag sea registrada oficialmente, únicamente deberá sustituirse el retorno temporal por la evaluación dinámica utilizando el mecanismo existente de UnleashHelper.
 
-Ran terminal command: rg -n "BPDCoreLibrary" Pods/Manifest.lock Podfile.lock | cat
+Agrega un comentario breve en inglés indicando que el valor temporal deberá reemplazarse antes del rollout en producción.
 
-Ran terminal command: git --no-pager status --short --branch
+No registres ni modifiques configuraciones remotas de Unleash.
 
-Ran terminal command: rm -rf build-local-app && git --no-pager status --short --branch
+7. Compatibilidad con la Feature Flag existente
 
-Read , lines 6218 to 6252
-Completed with input: {
-  "path": "/Users/joscarmota/Desktop/Remesas/RemittanceModularized/core-library-ios/build-local/Build/Products/Debug-iphonesimulator/BPDCoreLibrary.framework/Modules/BPDCoreLibrary.swiftmodule/arm64-apple-ios-simulator.swiftinterface",
-  "view_range": [
-    6218,
-    6252
-  ]
-}
+Actualmente existe la Feature Flag redesignedRemittance.
 
-Ran terminal command: rg -n "1\.209\.4-RC|(^|[[:space:]'-])BPDCoreLibrary([`:space:`" Podfile Podfile.lock Pods/Manifest.lock || true
+Esta controla la navegación entre la experiencia antigua y la experiencia rediseñada.
 
-## Estado actual
+Debes mantenerla completamente funcional.
 
-### Completado
+El comportamiento esperado es:
 
-- Eliminada la dependencia publicada `BPDCoreLibrary` de CocoaPods.
-- Conservadas las dependencias necesarias:
-  - Dynatrace `8.343.2.1009`
-  - Realm `10.54.6`
-  - RealmSwift `10.54.6`
-  - PinkButton `1.21.7-SNAPSHOT`
-- Añadido el proyecto local `../core-library-ios/BPDCoreLibrary.xcodeproj`.
-- Añadido `BPDCoreLibrary.framework` como dependencia y enlace en:
-  - `SSC-SSC-Container`
-  - `SSC-SSC-ContainerUnitTest`
-  - `SSC-SSC-ContainerTests`
-- Añadida la fase principal **Embed Local BPDCoreLibrary**.
-- Integrado el proyecto de Pods del SDK en el workspace.
-- Resueltos los paquetes locales del SDK:
-  - Alamofire
-  - SQLite.swift
-  - TrustKit
-  - Dynatrace
-- Compilación del SDK local: **BUILD SUCCEEDED**.
+- redesignedRemittance deshabilitada: conservar el flujo UIKit existente.
+- redesignedRemittance habilitada y remittancePaymentV2 deshabilitada: utilizar SwiftUI con el Use Case Legacy modularizado.
+- redesignedRemittance habilitada y remittancePaymentV2 habilitada: utilizar SwiftUI con el nuevo Use Case V2.
 
-### Interfaces V2 verificadas
+No combines ambas responsabilidades en una sola Feature Flag.
 
-La interfaz pública generada contiene:
+8. Selección consistente de la implementación
 
-- `RemittancePaymentV2UseCase`
-- `RemittanceHistoryV2UseCase`
-- `RemittanceRetryV2UseCase`
-- `RemittanceClaimV2UseCase`
+La implementación seleccionada debe mantenerse durante toda la operación de remesas.
 
-Se confirmó que las cuatro están disponibles en los módulos arm64 y x86_64 del framework construido.
+Evalúa la Feature Flag al iniciar un nuevo flujo y conserva esa selección hasta que la operación termine o sea abandonada.
 
-### Pendiente
+Esto incluye:
 
-La compilación completa de la app quedó bloqueada por la resolución remota de SwiftPM. `xcodebuild` quedó esperando actualizaciones de paquetes como `lottie-ios` debido al caché bare del SwiftPM:
+- Preparación de remesa.
+- Consulta de información.
+- Selección de categorías.
+- Selección de cuenta.
+- Validación de datos.
+- Confirmación.
+- Detección de duplicados.
+- Autenticación.
+- OTP.
+- Biometría, cuando corresponda.
+- Procesamiento del pago.
+- Resultado.
+- Comprobante.
 
-```text
-cannot use bare repository ... safe.bareRepository is 'explicit'
-```
+Si Unleash cambia el valor durante una operación, ese cambio no debe afectar la operación que se encuentra en curso.
 
-Este bloqueo es de resolución de caché/red remota, no de compilación del código local del SDK.
+La nueva evaluación podrá aplicarse al comenzar un flujo nuevo.
 
-Se ejecutó `pod install` exitosamente y no quedan referencias a `BPDCoreLibrary` o `1.209.4-RC` en los manifiestos de Pods.
+No permitas que una operación iniciada con Legacy termine utilizando V2, ni viceversa.
 
-### Archivos modificados
+No implementes fallback automático hacia Legacy cuando una operación V2 falle.
 
-- `Podfile`
-- `Podfile.lock`
-- `SSC-Container.xcodeproj/project.pbxproj`
-- `SSC-Container.xcworkspace/contents.xcworkspacedata`
+Esto es especialmente importante para evitar duplicidad de operaciones financieras.
 
-No se modificaron código fuente, Views, ViewModels, Feature Flags ni módulos Remittance.
+9. Adaptación de RemittanceViewModel
 
-### Procedimiento de retorno al SDK publicado
+RemittanceViewModel será uno de los componentes principales de esta integración.
 
-1. Restaurar la línea:
+Analiza sus responsabilidades actuales y adapta únicamente lo necesario para permitir el consumo de ambas implementaciones.
 
-```ruby
-pod 'BPDCoreLibrary', '1.209.4-RC'
-```
+Mantén:
 
-2. Quitar la dependencia directa y el enlace local de `BPDCoreLibrary.framework`.
-3. Ejecutar:
+- Propiedades observables utilizadas por las vistas.
+- Estados de carga.
+- Estados de error.
+- Estados de éxito.
+- Información de la remesa.
+- Información del beneficiario.
+- Categorías.
+- Información de cuentas.
+- Resultados de pago.
+- Navegación.
+- Comprobantes.
 
-```bash
-pod install
-```
+Conserva los delegates necesarios para Legacy.
 
-4. Comprobar que no exista simultáneamente el framework publicado y el framework local.
+Integra las llamadas async/await de V2 respetando los patrones de concurrencia existentes en la aplicación.
+
+Evita duplicar la lógica de presentación.
+
+Cuando ambos Use Cases produzcan resultados diferentes, adapta esos resultados a los modelos y estados de presentación existentes.
+
+No expongas innecesariamente detalles internos del SDK hacia las vistas.
+
+No crees una segunda implementación completa de RemittanceViewModel.
+
+Si necesitas un componente auxiliar para separar la ejecución de ambos Use Cases, utiliza los patrones existentes del proyecto y justifica su necesidad.
+
+10. Concurrencia y actualización de estados
+
+Las llamadas de V2 deben utilizar async/await.
+
+Utiliza Task y MainActor siguiendo las convenciones existentes de SSC-Container.
+
+Garantiza que:
+
+- Las actualizaciones de propiedades observables ocurran en el contexto apropiado.
+- Los indicadores de carga se cierren correctamente.
+- Los errores se propaguen hacia los estados de presentación existentes.
+- No se produzcan navegaciones duplicadas.
+- No se ejecuten pagos múltiples por pulsaciones repetidas.
+- Las respuestas tardías de una operación anterior no modifiquen el estado de una operación nueva.
+- La cancelación de una tarea de interfaz no se interprete como cancelación confirmada de una operación financiera.
+
+No utilices DispatchQueue innecesariamente para simular el comportamiento de async/await.
+
+No conviertas Legacy a async/await mediante wrappers complejos si no resulta necesario para esta integración.
+
+11. Integración de las vistas existentes
+
+Revisa y adapta únicamente cuando sea necesario:
+
+- RemittanceTrackingView.
+- RemittanceAvaibilityView.
+- RemittancePersonalInfoView.
+- RemittanceRequestView.
+- RemittanceRequestInstructionView.
+- RemittanceCustomViews.
+- PaymentAccountsView.
+- PaymentConfirmationView.
+- TokenAuthenticationView.
+
+Conserva los nombres reales de los archivos, aunque contengan errores ortográficos históricos.
+
+Las vistas deben continuar utilizando sus propiedades, estados y mecanismos de navegación habituales.
+
+No debes crear versiones como RemittanceTrackingViewV2 o RemittancePersonalInfoViewV2.
+
+La selección del Use Case no debe quedar distribuida en cada pantalla.
+
+No realices cambios visuales, de diseño, textos, colores, componentes o experiencia de usuario que no sean estrictamente necesarios.
+
+12. Preparación y consulta de remesas
+
+Adapta las operaciones actuales relacionadas con:
+
+- preparePayment.
+- remittancePrepare.
+- getRemittance.
+- getCategoryList.
+- getCategoryListDetail.
+
+Inspecciona las firmas públicas reales de ambos Use Cases antes de implementar.
+
+No asumas que sus contratos son idénticos únicamente porque sus nombres sean similares.
+
+Conserva las validaciones actuales de la aplicación.
+
+Garantiza que las respuestas V2 alimenten correctamente los mismos estados de presentación utilizados por Legacy.
+
+No alteres las reglas de conversión de monedas, selección de cuentas o información de remesas.
+
+13. Categorías e información personal
+
+Mantén el comportamiento actual relacionado con las categorías y los detalles de categorías, incluyendo los flujos específicos de las compañías de remesas que requieran información adicional.
+
+Reutiliza los modelos de presentación existentes, incluyendo RemittanceCategoryListModel cuando corresponda.
+
+No introduzcas modelos duplicados si los existentes permiten representar correctamente los resultados de ambos Use Cases.
+
+Verifica que las selecciones y validaciones se mantengan al navegar entre pantallas.
+
+14. Procesamiento del pago
+
+Adapta callPaymentService y los puntos de ejecución relacionados con el pago de remesas.
+
+Legacy debe continuar utilizando su mecanismo actual de delegates.
+
+V2 debe consumir sus resultados async/await.
+
+Inspecciona el contrato real de PaymentOutputModel y los tipos de resultados expuestos por RemittancePaymentV2UseCase.
+
+Diferencia correctamente:
+
+- Pago finalizado.
+- Pago rechazado.
+- Error de negocio.
+- Error técnico.
+- Operación duplicada.
+- Solicitud de autenticación.
+- Operación pendiente.
+- Cualquier otro estado realmente expuesto por el SDK.
+
+No interpretes automáticamente un resultado exitoso del contenedor BPDResults como un pago financiero completado.
+
+El estado de éxito definitivo solamente debe establecerse cuando el resultado real confirme la finalización correspondiente.
+
+Conserva los comportamientos actuales relacionados con pagos depositados, pagos sin depósito y comprobantes.
+
+15. Operaciones duplicadas
+
+Inspecciona el comportamiento actual de la aplicación ante la detección de operaciones duplicadas.
+
+Integra la continuación de V2 mediante proceedWithPayment cuando corresponda al contrato real del SDK y exista confirmación explícita del usuario.
+
+No ejecutes automáticamente la continuación.
+
+No vuelvas a iniciar payment para simular una continuación.
+
+No cambies de Use Case durante esta operación.
+
+Si el flujo actual no contempla una interacción necesaria para V2, identifica la diferencia y resuélvela reutilizando los componentes existentes.
+
+No inventes reglas financieras.
+
+16. Integración de OTP
+
+Analiza cuidadosamente:
+
+- OTPViewModel.
+- TokenAuthenticationView.
+- PaymentConfirmationView.
+- BPDAuthenticateTokenOTPUserCase.
+- RiskManagementUseCase.
+- Los puntos existentes de continuación del flujo de remesas.
+
+Mantén intacta la autenticación de los demás módulos de la aplicación.
+
+Cuando el flujo seleccionado sea Legacy, conserva su comportamiento actual.
+
+Cuando el flujo seleccionado sea V2, utiliza el mecanismo público de continuación correspondiente de RemittancePaymentV2UseCase.
+
+Verifica la firma real de validateTokenAuthentication y sus resultados.
+
+Evita ejecutar simultáneamente la continuación Legacy y V2.
+
+No realices una segunda validación de OTP si el Use Case V2 ya es responsable de esa operación.
+
+Mantén la navegación hacia el resultado y comprobante de acuerdo con el resultado financiero real.
+
+No modifiques el proveedor compartido de autenticación.
+
+17. Biometría y contexto antifraude
+
+Realm continuará siendo utilizado por los componentes compartidos de:
+
+- OTP.
+- Biometría.
+- RSA.
+- Risk Management.
+- Contexto antifraude.
+
+Esto está fuera del alcance de la migración.
+
+No intentes eliminar Realm de estos componentes.
+
+No crees proveedores alternativos de autenticación.
+
+Si V2 requiere una continuación biométrica, integra exclusivamente los contratos públicos existentes y reutiliza los mecanismos de presentación y autenticación disponibles.
+
+No inventes flujos biométricos o faciales que no estén soportados por el SDK.
+
+18. Limpieza y ciclo de vida
+
+Revisa el comportamiento actual de clearData y los puntos de abandono del flujo.
+
+Integra los mecanismos de limpieza de V2, incluyendo leavePaymentProcess cuando corresponda.
+
+Garantiza que:
+
+- No permanezcan estados de presentación obsoletos.
+- No se reutilice información de una operación anterior.
+- La implementación seleccionada pueda liberarse al finalizar el flujo.
+- Una nueva operación pueda evaluar nuevamente la Feature Flag.
+- El cierre de sesión no permita reutilizar información de otra sesión.
+
+Respeta el contrato de limpieza del SDK.
+
+No elimines estados financieros pendientes de manera indiscriminada.
+
+No interpretes el abandono de una pantalla como confirmación de cancelación de una transacción enviada al servidor.
+
+19. Modelos
+
+Reutiliza los modelos compartidos que continúan formando parte de los contratos públicos de ambos Use Cases.
+
+Utiliza los modelos propios de V2 cuando sus contratos así lo requieran.
+
+No crees typealias para ocultar incompatibilidades entre Legacy y V2.
+
+No modifiques los modelos públicos del SDK desde la aplicación.
+
+Si existe una incompatibilidad, utiliza un mapper o una adaptación de presentación siguiendo los patrones existentes.
+
+Mantén una responsabilidad clara para cada modelo.
+
+20. Dynatrace: investigación aplicada
+
+Utiliza los resultados de la investigación previa sobre Dynatrace.
+
+Revisa especialmente:
+
+- DynatraceHelper.
+- DynatraceActions.RemittanceFlow.
+- SoftTokenProviding.swift.
+- Los tags actuales del flujo de remesas.
+- Los mecanismos existentes para registrar acciones con atributos adicionales.
+
+No crees una nueva infraestructura de monitoreo.
+
+No introduzcas un nuevo servicio de analytics.
+
+No utilices print como sustituto de Dynatrace.
+
+Mantén los mecanismos y convenciones actuales.
+
+21. Dynatrace: identificación de la implementación
+
+Debemos poder identificar qué implementación del módulo está utilizando cada usuario durante el futuro rollout.
+
+Agrega la identificación de entrada al Use Case seleccionado siguiendo el patrón existente de Dynatrace.
+
+El monitoreo debe permitir diferenciar:
+
+- Entrada al flujo Legacy.
+- Entrada al flujo V2.
+- Implementación seleccionada.
+- Valor efectivo de la Feature Flag.
+- Resultados exitosos.
+- Resultados fallidos.
+
+Utiliza nombres y atributos coherentes con las convenciones reales encontradas en el proyecto.
+
+Toma SoftTokenProviding.swift como referencia para comprender cómo se identifica una implementación seleccionada mediante Feature Flags.
+
+No copies nombres relacionados con tokens.
+
+Centraliza los nuevos nombres junto con DynatraceActions.RemittanceFlow cuando corresponda.
+
+No inventes una nueva convención de nomenclatura.
+
+22. Dynatrace: conservar los eventos existentes
+
+Mantén los eventos actuales relacionados con:
+
+- PUNTO DE ENTRADA REMESAS_BURGER MENU.
+- CONSULTA REMESA.
+- ACEPTA REMESA.
+- CAMBIO DIVISAS REMESA.
+- CAMBIO DE DIVISA REMESA EXITOSO.
+- CAMBIO DIVISA REMESA FALLIDO.
+- REMITTANCE ACCEPTANCE.
+- BPD-REMITTANCE-PAYMENT.
+- REMESA BPD PAGADA Y DEPOSITADA.
+- REMESA BPD PAGADA SIN DEPÓSITO.
+- REMESA BPD PAGO FALLIDO.
+- COMPROBANTE REMESA.
+- SELECCION CUENTA DOP.
+- SELECCION CUENTA USD.
+- SELECCION CUENTA EUR.
+- SOLICITUD-REMESA.
+
+Verifica sus nombres exactos dentro del código antes de utilizarlos.
+
+No elimines ni renombres eventos existentes que puedan estar siendo utilizados por dashboards, alertas o métricas de producción.
+
+Adapta el monitoreo para que sea posible diferenciar Legacy de V2 sin romper las métricas históricas.
+
+Evita registrar dos veces una misma acción debido a la coexistencia de delegates y async/await.
+
+23. Dynatrace: errores y privacidad
+
+Garantiza que los errores puedan asociarse a la implementación que los produjo.
+
+Reutiliza los mecanismos existentes de reporte de errores.
+
+No registres información sensible adicional, incluyendo:
+
+- OTP.
+- Tokens.
+- Credenciales.
+- Datos biométricos.
+- Números completos de cuentas.
+- Números de remesas.
+- Información personal del beneficiario.
+- Payloads financieros completos.
+
+No agregues identificadores de alta cardinalidad innecesarios.
+
+Si identificas problemas de privacidad preexistentes en el monitoreo Legacy, repórtalos por separado sin modificar silenciosamente comportamientos fuera del alcance.
+
+24. Preparación para rollout progresivo
+
+La implementación debe quedar preparada para que en el futuro Unleash controle el porcentaje de usuarios que utilizan V2.
+
+No implementes manualmente cálculos de porcentajes, selección aleatoria o segmentación de usuarios.
+
+Esa responsabilidad corresponderá a Unleash.
+
+La aplicación únicamente deberá consumir el valor efectivo de la Feature Flag y mantenerlo consistente durante la operación.
+
+El monitoreo debe permitir comparar Legacy y V2 durante el despliegue progresivo.
+
+No consideres el retorno temporal true como una configuración apta para producción.
+
+25. Solicitud de remesas
+
+Analiza RemittanceRequestView y RemittanceRequestViewModel.
+
+La investigación previa no identificó una operación equivalente del nuevo SDK que requiera migrar este flujo.
+
+Por tanto, conserva su comportamiento actual.
+
+Realiza cambios únicamente si existe una dependencia directa de RemittanceViewModel que resulte afectada por la integración.
+
+No implementes funcionalidades pendientes de solicitud de remesas que estén fuera del alcance.
+
+26. Historical, Retry y Claim
+
+Aunque el SDK expone:
+
+- RemittanceHistoryV2UseCase.
+- RemittanceRetryV2UseCase.
+- RemittanceClaimV2UseCase.
+
+La investigación previa no identificó consumidores activos de estos Use Cases dentro de la aplicación.
+
+No crees nuevas pantallas, ViewModels o flujos para utilizarlos.
+
+Si encuentras consumidores reales que no fueron identificados anteriormente, documenta la evidencia y determina si pertenecen al alcance de esta integración antes de modificarlos.
+
+No instancies Use Cases que no sean utilizados.
+
+27. Componentes compartidos
+
+Ten especial cuidado con:
+
+- PaymentConfirmationView.
+- TokenAuthenticationView.
+- OTPViewModel.
+- PaymentAccountsView.
+- PaymentUtils.
+- PaymentViewModel.
+
+Estos componentes pueden ser utilizados por otros módulos.
+
+Cualquier modificación debe estar estrictamente limitada al flujo de remesas.
+
+No alteres el comportamiento de transferencias, préstamos, tarjetas, pagos de servicios u otras transacciones.
+
+No introduzcas condiciones globales que afecten operaciones ajenas a RemittancePayment.
+
+28. Pruebas unitarias
+
+Utiliza como referencia las pruebas existentes de RemittanceViewModel.
+
+Agrega las pruebas 
