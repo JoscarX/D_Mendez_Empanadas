@@ -1,35 +1,254 @@
-Estado de la integración V2
-Causa raíz: el flujo confundía errores de autenticación con errores financieros y permitía tratar respuestas ambiguas como pagos rechazados. Eso podía borrar el desafío pendiente o permitir reenviar un pago cuyo resultado no se había confirmado.
+Auditoría final de integración — RemittancePaymentV2
 
-Se ajustó el flujo para conservar los desafíos de OTP/biometría ante errores de autenticación, y para distinguir resultados exitosos, rechazos conocidos y resultados desconocidos. Si el resultado queda desconocido, la app bloquea otro envío en ese flujo y advierte que se verifiquen los movimientos antes de intentar nuevamente. También se corrigieron el reintento de limpieza local, el manejo de categorías ausentes, el estado del flujo al volver a pantallas anteriores y la separación entre errores de categorías y alertas de cuenta DOP.
+Realiza una última auditoría estática de toda la implementación realizada en SSC-Container, tomando como referencia el prompt maestro, la investigación inicial y las correcciones posteriores.
 
-La ruta V2 usa el proveedor de soft token activo y la biometría del Core Library; se mantuvo la ruta Legacy. Se retiraron de la telemetría V2 los datos del pago, como monto y número de remesa.
+No vuelvas a implementar desde cero ni introduzcas nuevas arquitecturas.
 
-Archivos funcionales modificados
-RemittanceViewModel.swift
-PaymentConfirmationView.swift
-TokenAuthenticationView.swift
-BiometricViewModel.swift y BiometricTermsConditionView.swift
-RemittanceAvaibilityView.swift y RemittancePersonalInfoView.swift
-RemittanceTrackingView.swift
-UnleashKeys.swift y DynatraceHelper.swift
-RemittanceViewModelTests.swift
-Interfaces y validación
-El código fuente del SDK declara públicamente RemittancePaymentV2UseCase (fuente), RemittanceHistoryV2UseCase (fuente), RemittanceRetryV2UseCase (fuente) y RemittanceClaimV2UseCase (fuente). La app conecta actualmente el use case de pago (RemittanceViewModel.swift); History, Retry y Claim no están integrados a este flujo de pago.
+1. Criterios de revisión
 
-Ejecuté únicamente git diff --check sobre los archivos funcionales indicados; terminó correctamente. No compilé, no ejecuté pruebas ni realicé operaciones financieras, como pediste. Por tanto, no hay resultado de compilación que reportar.
+Verifica exhaustivamente:
 
-Pendientes y limitaciones
-El valor de la feature flag sigue temporalmente fijo en true; debe conectarse al valor real de Unleash antes de un rollout.
-No se encontró un mapa completo de códigos financieros V2. Los códigos no reconocidos se mantienen como ambiguos y no se tratan como rechazo.
-Las pruebas añadidas o ampliadas no se ejecutaron.
-En esta fase no cambié Podfile, dependencias ni el SDK. Se conservaron los cambios preexistentes ajenos a esta funcionalidad; no hice merge, commit ni push
+- Homologación del código con los patrones existentes de SSC-Container.
+- Compatibilidad de firmas, tipos, parámetros y retornos con las interfaces públicas reales del SDK.
+- Correcta implementación de async/await.
+- Manejo de MainActor y propiedades observables.
+- Conservación del comportamiento Legacy.
+- Correcta selección de V2 mediante la Feature Flag.
+- Evaluación temporal centralizada en true.
+- Facilidad para conectar posteriormente la Feature Flag con Unleash.
+- Conservación de la implementación seleccionada durante toda la operación.
+- Correcta integración de OTP y biometría.
+- Prevención de pagos duplicados.
+- Manejo de resultados financieros desconocidos.
+- Manejo de respuestas tardías.
+- Limpieza y ciclo de vida de las operaciones.
+- Ausencia de regresiones identificables estáticamente en componentes compartidos.
+- Implementación completa de las pruebas unitarias solicitadas.
+- Ausencia de código innecesario, duplicado o muerto.
 
-Se retiraron de la telemetría V2 los datos del pago, como monto y número de remesa si eso estaba ya debes dejarlo como estaban no lo quites si estaban implementados asi dejalos asi esos montos y numero en la telemetria
+2. Dynatrace
 
-4:23 PM
-Edited
- RemittanceViewModel.swift+6-1
-Tienes razón; mi afirmación anterior fue imprecisa. La telemetría Legacy seguía incluyendo esos datos, pero la nueva ruta V2 no los estaba enviando en sus eventos de pago.
+Realiza una comparación directa entre los eventos de Dynatrace utilizados originalmente por Legacy y los utilizados actualmente por V2.
 
-Ya ajusté RemittanceViewModel.swift para incluir Remittance Number y Remittance Amount en los eventos V2 de pago, tanto al iniciar como al registrar el resultado. No cambié la telemetría Legacy. git diff --check pasó; no compilé ni ejecuté pruebas.
+Es obligatorio conservar los eventos, atributos y datos que ya estaban implementados y autorizados en el flujo original.
+
+Esto incluye, cuando corresponda:
+
+- Remittance Number.
+- Remittance Amount.
+- Los demás atributos existentes de los eventos originales.
+
+No elimines información de la telemetría existente por decisiones propias.
+
+No modifiques los nombres históricos de los eventos.
+
+No introduzcas nuevas categorías de datos sensibles que no estuvieran contempladas originalmente.
+
+Si identificas algún posible problema de privacidad o seguridad en los atributos existentes, repórtalo por separado para que sea evaluado por el equipo responsable, sin modificar unilateralmente el contrato de telemetría.
+
+Verifica que sea posible identificar qué implementación produjo cada resultado y error relevante.
+
+La única diferencia intencional debe ser la identificación de Legacy o V2 mediante los mecanismos de Dynatrace previamente investigados, además de las adaptaciones estrictamente necesarias para los nuevos contratos.
+
+Entrega una matriz comparativa de eventos y atributos Legacy/V2.
+
+3. Integridad financiera
+
+Revisa especialmente que los errores de autenticación no se confundan con rechazos financieros.
+
+Verifica que:
+
+- Los challenges pendientes se conserven cuando corresponda.
+- Un error ambiguo no permita reenviar automáticamente un pago.
+- No se ejecute payment nuevamente para continuar una operación.
+- Los resultados desconocidos no se interpreten como rechazos confirmados.
+- No exista fallback automático hacia Legacy.
+- El inicio de un nuevo flujo no permita ignorar indebidamente una operación cuyo resultado permanece desconocido.
+
+Si el SDK no proporciona mecanismos suficientes para determinar el resultado definitivo de una operación, documenta esa limitación sin inventar códigos financieros ni mecanismos de conciliación.
+
+4. Alcance de las modificaciones
+
+Comprueba que:
+
+- No se modificó el SDK.
+- No se modificó el módulo Legacy del SDK.
+- No se modificó el flujo UIKit.
+- No se duplicaron vistas.
+- No se duplicaron ViewModels completos.
+- No se modificaron dependencias.
+- No se introdujeron cambios visuales innecesarios.
+- Los cambios en componentes compartidos están limitados al flujo correspondiente de remesas.
+- No se modificaron los mecanismos compartidos de Realm, RSA o Risk Management.
+- Los nuevos archivos contienen el encabezado correspondiente a Joscar Mota.
+- El código y los comentarios están en inglés.
+
+5. Restricción absoluta de compilación y pruebas
+
+NO COMPILAR.
+
+NO EJECUTAR PRUEBAS.
+
+El proyecto contiene dependencias que requieren un dispositivo iOS físico. Yo realizaré personalmente todas las compilaciones y pruebas desde Xcode.
+
+No ejecutes xcodebuild, pod install, pod update, resolución de paquetes, simuladores ni comandos que modifiquen la infraestructura del proyecto.
+
+Limítate exclusivamente a la inspección estática del código, sus contratos y sus diferencias.
+
+Puedes utilizar git diff y git diff --check sobre los archivos correspondientes.
+
+6. Resultado final
+
+Entrega directamente en el chat:
+
+- Resultado de la auditoría.
+- Matriz de cumplimiento de los requerimientos originales.
+- Matriz comparativa de Dynatrace Legacy/V2.
+- Inventario de pruebas unitarias implementadas.
+- Archivos modificados.
+- Problemas encontrados y corregidos.
+- Limitaciones reales del SDK, si existen.
+- Posibles riesgos pendientes.
+- Lista de escenarios que debo validar en el dispositivo físico.
+
+Clasifica cada criterio como:
+
+- IMPLEMENTED: implementación presente.
+- STATICALLY REVIEWED: revisado mediante análisis estático.
+- PENDING DEVICE VALIDATION: requiere compilación o ejecución.
+- BLOCKED: existe un impedimento real.
+- NOT APPLICABLE: no corresponde al alcance.
+
+Corrige únicamente defectos reales que identifiques dentro del alcance establecido.
+
+No introduzcas nuevas funcionalidades ni refactorizaciones innecesarias.
+
+No declares que la aplicación compila o que las pruebas fueron superadas.
+
+El objetivo es dejar la implementación completamente preparada para mis pruebas desde Xcode en un dispositivo físic
+o.
+
+7. Logs temporales para pruebas de RemittancePaymentV2
+
+Agrega instrucciones print temporales en los puntos estratégicos del nuevo flujo RemittancePaymentV2 integrado en la aplicación.
+
+Estos logs serán utilizados exclusivamente durante la etapa de desarrollo y validación en un dispositivo físico. Posteriormente serán eliminados antes de la entrega a producción.
+
+Formato obligatorio
+
+Todos los print introducidos deben comenzar exactamente con el prefijo "RemittanceV2", para que puedan localizarse y filtrarse fácilmente desde la consola de Xcode.
+
+Utiliza el siguiente formato:
+
+print("RemittanceV2 | Payment | Started")
+
+Todos los mensajes deben estar escritos en inglés.
+
+Puntos de seguimiento
+
+Agrega logs en los siguientes puntos, adaptándolos a los métodos y estados reales de la implementación:
+
+Feature Flag y selección del flujo:
+
+print("RemittanceV2 | FeatureFlag | Enabled")
+print("RemittanceV2 | Flow | V2 selected")
+print("RemittanceV2 | Flow | Legacy selected")
+print("RemittanceV2 | Flow | Started")
+
+El mensaje de selección Legacy debe colocarse únicamente en el punto centralizado de selección, sin modificar internamente el flujo Legacy.
+
+Preparación y consulta:
+
+print("RemittanceV2 | PreparePayment | Started")
+print("RemittanceV2 | PreparePayment | Success")
+print("RemittanceV2 | PreparePayment | Failed")
+print("RemittanceV2 | GetRemittance | Started")
+print("RemittanceV2 | GetRemittance | Success")
+
+Categorías:
+
+print("RemittanceV2 | GetCategoryList | Started")
+print("RemittanceV2 | GetCategoryList | Success")
+print("RemittanceV2 | GetCategoryList | Failed")
+print("RemittanceV2 | GetCategoryListDetail | Started")
+print("RemittanceV2 | GetCategoryListDetail | Success")
+
+Procesamiento del pago:
+
+print("RemittanceV2 | Payment | Started")
+print("RemittanceV2 | Payment | Duplicate detected")
+print("RemittanceV2 | Payment | Authentication required")
+print("RemittanceV2 | Payment | Completed")
+print("RemittanceV2 | Payment | Completed without deposit")
+print("RemittanceV2 | Payment | Rejected")
+print("RemittanceV2 | Payment | Unknown outcome")
+print("RemittanceV2 | Payment | Repeated submission blocked")
+
+Continuación de operaciones duplicadas:
+
+print("RemittanceV2 | Duplicate | Confirmation requested")
+print("RemittanceV2 | Duplicate | Confirmed")
+print("RemittanceV2 | Duplicate | Cancelled")
+print("RemittanceV2 | ProceedWithPayment | Started")
+
+Autenticación OTP:
+
+print("RemittanceV2 | OTP | Challenge received")
+print("RemittanceV2 | OTP | Validation started")
+print("RemittanceV2 | OTP | Validation succeeded")
+print("RemittanceV2 | OTP | Validation failed")
+print("RemittanceV2 | OTP | Pending challenge preserved")
+
+Autenticación biométrica:
+
+print("RemittanceV2 | Biometric | Challenge received")
+print("RemittanceV2 | Biometric | Validation started")
+print("RemittanceV2 | Biometric | Validation succeeded")
+print("RemittanceV2 | Biometric | Validation failed")
+
+Navegación y ciclo de vida:
+
+print("RemittanceV2 | Navigation | Receipt displayed")
+print("RemittanceV2 | Flow | Abandoned")
+print("RemittanceV2 | Flow | Completed")
+print("RemittanceV2 | Cleanup | Started")
+print("RemittanceV2 | Cleanup | Completed")
+print("RemittanceV2 | Cleanup | Failed")
+print("RemittanceV2 | Concurrency | Stale response ignored")
+
+Dynatrace:
+
+print("RemittanceV2 | Dynatrace | Implementation event requested")
+print("RemittanceV2 | Dynatrace | Payment event requested")
+print("RemittanceV2 | Dynatrace | Error event requested")
+
+Reglas obligatorias
+
+- Utiliza print directamente, sin crear una nueva infraestructura de logging.
+- Protege los print mediante "#if DEBUG" y "#endif".
+- Coloca los logs inmediatamente antes de las llamadas relevantes y dentro de sus resultados reales.
+- No registres un resultado exitoso antes de recibir su confirmación.
+- No registres OTP, tokens, credenciales, números de cuentas, datos biométricos, números de remesas, montos ni payloads financieros en estos print temporales.
+- Esta restricción aplica únicamente a los print nuevos. Los eventos y atributos existentes de Dynatrace deben permanecer intactos.
+- No agregues logs innecesarios en componentes compartidos.
+- No modifiques internamente el flujo Legacy para introducir estos logs.
+- No alteres el comportamiento funcional de ninguna operación.
+- No inventes estados o métodos que no existan en los contratos reales.
+- Evita logs repetitivos provocados por las actualizaciones del body de SwiftUI.
+- Todos los print nuevos deben poder localizarse buscando el prefijo "RemittanceV2 |".
+
+Los ejemplos anteriores representan los mensajes esperados. Adáptalos a los puntos de ejecución reales del código.
+
+Restricciones finales
+
+No compiles la aplicación ni el SDK.
+
+No ejecutes pruebas.
+
+No modifiques dependencias ni configuraciones del proyecto.
+
+Yo realizaré las validaciones desde Xcode utilizando un dispositivo físico.
+
+Al finalizar, incluye un inventario de los print agregados, indicando el archivo, método y propósito de cada uno.
+
+Estos logs son temporales y deberán eliminarse antes de la entrega a producción.
