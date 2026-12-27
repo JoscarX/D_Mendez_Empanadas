@@ -1,555 +1,163 @@
-Integración de RemittancePaymentV2 en SSC-Container
-
-1. Contexto
-
-Hemos completado la refactorización del módulo RemittancePayment dentro de BPDCoreLibrary.
-
-Actualmente, el SDK local expone las siguientes interfaces públicas:
-
-- RemittancePaymentV2UseCase.
-- RemittanceHistoryV2UseCase.
-- RemittanceRetryV2UseCase.
-- RemittanceClaimV2UseCase.
-
-El SDK local ya está integrado en el workspace de SSC-Container y se ha confirmado la disponibilidad de las interfaces V2.
-
-Utiliza como base toda la investigación previamente realizada sobre las vistas, ViewModels, navegación, autenticación, Unleash y Dynatrace del módulo de remesas.
-
-En esta fase debes implementar la integración funcional de V2 dentro de la aplicación.
-
-No debes volver a investigar ni modificar la infraestructura de distribución del SDK, CocoaPods o Swift Package Manager, salvo reportar un bloqueo que impida validar la implementación.
-
-2. Objetivo principal
-
-Adaptar el flujo actual de remesas para que pueda trabajar indistintamente con:
-
-- RemittancePaymentUseCase: implementación Legacy modularizada actualmente utilizada.
-- RemittancePaymentV2UseCase: nueva implementación basada en async/await.
-
-La selección se realizará mediante una Feature Flag a nivel de la aplicación.
-
-Ambas implementaciones deben coexistir, permitiendo que en el futuro podamos habilitar progresivamente V2 para determinados porcentajes de usuarios mediante Unleash.
-
-La integración debe conservar la experiencia actual del usuario.
-
-3. Reglas generales obligatorias
-
-- Mantener la arquitectura y el estilo de programación existente en SSC-Container.
-- Respetar la organización, indexación, nomenclatura y separación de responsabilidades del proyecto.
-- Utilizar las implementaciones existentes como referencia.
-- Aplicar SOLID, KISS, DRY y YAGNI.
-- No introducir sobreingeniería.
-- No duplicar vistas.
-- No duplicar ViewModels completos.
-- No modificar innecesariamente componentes compartidos.
-- No modificar el módulo Legacy dentro del SDK.
-- No modificar RemittancePaymentV2 para solucionar problemas propios de la aplicación.
-- No modificar el flujo UIKit antiguo.
-- No introducir nuevas dependencias.
-- No modificar Podfile ni configuraciones de distribución.
-- No realizar commits, push ni merge.
-- No ejecutar operaciones financieras reales.
-- Todo código, comentarios y documentación técnica dentro del código deben estar en inglés.
-- Los nuevos archivos Swift deben contener el encabezado habitual de Xcode con Joscar Mota como autor y la fecha real de creación.
-
-4. Referencias de implementación
-
-Utiliza como referencia los patrones encontrados durante la investigación, especialmente:
-
-- SoftTokenProviding.swift.
-- UnifiedPaymentViewModel.
-- ExpressExecutionHandler.
-- OtherBankExpressExecutionHandler.
-- PaymentExecutionHandler.
-- UnleashKeys.
-- UnleashHelper.
-- FeatureConfigManager.
-- DynatraceHelper.
-- DynatraceActions.RemittanceFlow.
-
-SoftTokenProviding.swift debe servir como referencia principal para comprender cómo la aplicación mantiene dos implementaciones coexistiendo mediante una Feature Flag.
-
-No copies literalmente responsabilidades, atributos o nombres relacionados con tokens. Adapta únicamente los patrones que correspondan al flujo de remesas.
-
-5. Identificación de las generaciones de Remesas
-
-Debes mantener claramente diferenciadas las tres generaciones existentes:
-
-1. Flujo antiguo UIKit.
-2. Flujo SwiftUI con RemittancePaymentUseCase.
-3. Flujo SwiftUI con RemittancePaymentV2UseCase.
-
-La nueva Feature Flag solamente debe seleccionar entre las generaciones 2 y 3.
-
-No debe seleccionar el flujo UIKit.
-
-No debes sustituir RemittancePaymentUseCase por RemittanceUseCase, ya que representan implementaciones diferentes.
-
-6. Feature Flag temporal
-
-Integra una nueva Feature Flag siguiendo las convenciones existentes de Unleash dentro de la aplicación.
-
-Nombre propuesto:
-
-"remittancePaymentV2"
-
-La clave debe quedar centralizada junto con las demás claves de Unleash, respetando el patrón de UnleashKeys.
-
-Como esta Feature Flag todavía no existe en el servidor de Unleash, su evaluación debe retornar temporalmente true.
-
-El comportamiento será:
-
-- true: utilizar RemittancePaymentV2UseCase.
-- false: utilizar RemittancePaymentUseCase.
-
-Debe existir un único punto centralizado de evaluación.
-
-No distribuyas valores hardcodeados en múltiples vistas o ViewModels.
-
-Cuando la Feature Flag sea registrada oficialmente, únicamente deberá sustituirse el retorno temporal por la evaluación dinámica utilizando el mecanismo existente de UnleashHelper.
-
-Agrega un comentario breve en inglés indicando que el valor temporal deberá reemplazarse antes del rollout en producción.
-
-No registres ni modifiques configuraciones remotas de Unleash.
-
-7. Compatibilidad con la Feature Flag existente
-
-Actualmente existe la Feature Flag redesignedRemittance.
-
-Esta controla la navegación entre la experiencia antigua y la experiencia rediseñada.
-
-Debes mantenerla completamente funcional.
-
-El comportamiento esperado es:
-
-- redesignedRemittance deshabilitada: conservar el flujo UIKit existente.
-- redesignedRemittance habilitada y remittancePaymentV2 deshabilitada: utilizar SwiftUI con el Use Case Legacy modularizado.
-- redesignedRemittance habilitada y remittancePaymentV2 habilitada: utilizar SwiftUI con el nuevo Use Case V2.
-
-No combines ambas responsabilidades en una sola Feature Flag.
-
-8. Selección consistente de la implementación
-
-La implementación seleccionada debe mantenerse durante toda la operación de remesas.
-
-Evalúa la Feature Flag al iniciar un nuevo flujo y conserva esa selección hasta que la operación termine o sea abandonada.
-
-Esto incluye:
-
-- Preparación de remesa.
-- Consulta de información.
-- Selección de categorías.
-- Selección de cuenta.
-- Validación de datos.
-- Confirmación.
-- Detección de duplicados.
-- Autenticación.
-- OTP.
-- Biometría, cuando corresponda.
-- Procesamiento del pago.
-- Resultado.
-- Comprobante.
-
-Si Unleash cambia el valor durante una operación, ese cambio no debe afectar la operación que se encuentra en curso.
-
-La nueva evaluación podrá aplicarse al comenzar un flujo nuevo.
-
-No permitas que una operación iniciada con Legacy termine utilizando V2, ni viceversa.
-
-No implementes fallback automático hacia Legacy cuando una operación V2 falle.
-
-Esto es especialmente importante para evitar duplicidad de operaciones financieras.
-
-9. Adaptación de RemittanceViewModel
-
-RemittanceViewModel será uno de los componentes principales de esta integración.
-
-Analiza sus responsabilidades actuales y adapta únicamente lo necesario para permitir el consumo de ambas implementaciones.
-
-Mantén:
-
-- Propiedades observables utilizadas por las vistas.
-- Estados de carga.
-- Estados de error.
-- Estados de éxito.
-- Información de la remesa.
-- Información del beneficiario.
-- Categorías.
-- Información de cuentas.
-- Resultados de pago.
-- Navegación.
-- Comprobantes.
-
-Conserva los delegates necesarios para Legacy.
-
-Integra las llamadas async/await de V2 respetando los patrones de concurrencia existentes en la aplicación.
-
-Evita duplicar la lógica de presentación.
-
-Cuando ambos Use Cases produzcan resultados diferentes, adapta esos resultados a los modelos y estados de presentación existentes.
-
-No expongas innecesariamente detalles internos del SDK hacia las vistas.
-
-No crees una segunda implementación completa de RemittanceViewModel.
-
-Si necesitas un componente auxiliar para separar la ejecución de ambos Use Cases, utiliza los patrones existentes del proyecto y justifica su necesidad.
-
-10. Concurrencia y actualización de estados
-
-Las llamadas de V2 deben utilizar async/await.
-
-Utiliza Task y MainActor siguiendo las convenciones existentes de SSC-Container.
-
-Garantiza que:
-
-- Las actualizaciones de propiedades observables ocurran en el contexto apropiado.
-- Los indicadores de carga se cierren correctamente.
-- Los errores se propaguen hacia los estados de presentación existentes.
-- No se produzcan navegaciones duplicadas.
-- No se ejecuten pagos múltiples por pulsaciones repetidas.
-- Las respuestas tardías de una operación anterior no modifiquen el estado de una operación nueva.
-- La cancelación de una tarea de interfaz no se interprete como cancelación confirmada de una operación financiera.
-
-No utilices DispatchQueue innecesariamente para simular el comportamiento de async/await.
-
-No conviertas Legacy a async/await mediante wrappers complejos si no resulta necesario para esta integración.
-
-11. Integración de las vistas existentes
-
-Revisa y adapta únicamente cuando sea necesario:
-
-- RemittanceTrackingView.
-- RemittanceAvaibilityView.
-- RemittancePersonalInfoView.
-- RemittanceRequestView.
-- RemittanceRequestInstructionView.
-- RemittanceCustomViews.
-- PaymentAccountsView.
-- PaymentConfirmationView.
-- TokenAuthenticationView.
-
-Conserva los nombres reales de los archivos, aunque contengan errores ortográficos históricos.
-
-Las vistas deben continuar utilizando sus propiedades, estados y mecanismos de navegación habituales.
-
-No debes crear versiones como RemittanceTrackingViewV2 o RemittancePersonalInfoViewV2.
-
-La selección del Use Case no debe quedar distribuida en cada pantalla.
-
-No realices cambios visuales, de diseño, textos, colores, componentes o experiencia de usuario que no sean estrictamente necesarios.
-
-12. Preparación y consulta de remesas
-
-Adapta las operaciones actuales relacionadas con:
-
-- preparePayment.
-- remittancePrepare.
-- getRemittance.
-- getCategoryList.
-- getCategoryListDetail.
-
-Inspecciona las firmas públicas reales de ambos Use Cases antes de implementar.
-
-No asumas que sus contratos son idénticos únicamente porque sus nombres sean similares.
-
-Conserva las validaciones actuales de la aplicación.
-
-Garantiza que las respuestas V2 alimenten correctamente los mismos estados de presentación utilizados por Legacy.
-
-No alteres las reglas de conversión de monedas, selección de cuentas o información de remesas.
-
-13. Categorías e información personal
-
-Mantén el comportamiento actual relacionado con las categorías y los detalles de categorías, incluyendo los flujos específicos de las compañías de remesas que requieran información adicional.
-
-Reutiliza los modelos de presentación existentes, incluyendo RemittanceCategoryListModel cuando corresponda.
-
-No introduzcas modelos duplicados si los existentes permiten representar correctamente los resultados de ambos Use Cases.
-
-Verifica que las selecciones y validaciones se mantengan al navegar entre pantallas.
-
-14. Procesamiento del pago
-
-Adapta callPaymentService y los puntos de ejecución relacionados con el pago de remesas.
-
-Legacy debe continuar utilizando su mecanismo actual de delegates.
-
-V2 debe consumir sus resultados async/await.
-
-Inspecciona el contrato real de PaymentOutputModel y los tipos de resultados expuestos por RemittancePaymentV2UseCase.
-
-Diferencia correctamente:
-
-- Pago finalizado.
-- Pago rechazado.
-- Error de negocio.
-- Error técnico.
-- Operación duplicada.
-- Solicitud de autenticación.
-- Operación pendiente.
-- Cualquier otro estado realmente expuesto por el SDK.
-
-No interpretes automáticamente un resultado exitoso del contenedor BPDResults como un pago financiero completado.
-
-El estado de éxito definitivo solamente debe establecerse cuando el resultado real confirme la finalización correspondiente.
-
-Conserva los comportamientos actuales relacionados con pagos depositados, pagos sin depósito y comprobantes.
-
-15. Operaciones duplicadas
-
-Inspecciona el comportamiento actual de la aplicación ante la detección de operaciones duplicadas.
-
-Integra la continuación de V2 mediante proceedWithPayment cuando corresponda al contrato real del SDK y exista confirmación explícita del usuario.
-
-No ejecutes automáticamente la continuación.
-
-No vuelvas a iniciar payment para simular una continuación.
-
-No cambies de Use Case durante esta operación.
-
-Si el flujo actual no contempla una interacción necesaria para V2, identifica la diferencia y resuélvela reutilizando los componentes existentes.
-
-No inventes reglas financieras.
-
-16. Integración de OTP
-
-Analiza cuidadosamente:
-
-- OTPViewModel.
-- TokenAuthenticationView.
-- PaymentConfirmationView.
-- BPDAuthenticateTokenOTPUserCase.
-- RiskManagementUseCase.
-- Los puntos existentes de continuación del flujo de remesas.
-
-Mantén intacta la autenticación de los demás módulos de la aplicación.
-
-Cuando el flujo seleccionado sea Legacy, conserva su comportamiento actual.
-
-Cuando el flujo seleccionado sea V2, utiliza el mecanismo público de continuación correspondiente de RemittancePaymentV2UseCase.
-
-Verifica la firma real de validateTokenAuthentication y sus resultados.
-
-Evita ejecutar simultáneamente la continuación Legacy y V2.
-
-No realices una segunda validación de OTP si el Use Case V2 ya es responsable de esa operación.
-
-Mantén la navegación hacia el resultado y comprobante de acuerdo con el resultado financiero real.
-
-No modifiques el proveedor compartido de autenticación.
-
-17. Biometría y contexto antifraude
-
-Realm continuará siendo utilizado por los componentes compartidos de:
-
-- OTP.
-- Biometría.
-- RSA.
-- Risk Management.
-- Contexto antifraude.
-
-Esto está fuera del alcance de la migración.
-
-No intentes eliminar Realm de estos componentes.
-
-No crees proveedores alternativos de autenticación.
-
-Si V2 requiere una continuación biométrica, integra exclusivamente los contratos públicos existentes y reutiliza los mecanismos de presentación y autenticación disponibles.
-
-No inventes flujos biométricos o faciales que no estén soportados por el SDK.
-
-18. Limpieza y ciclo de vida
-
-Revisa el comportamiento actual de clearData y los puntos de abandono del flujo.
-
-Integra los mecanismos de limpieza de V2, incluyendo leavePaymentProcess cuando corresponda.
-
-Garantiza que:
-
-- No permanezcan estados de presentación obsoletos.
-- No se reutilice información de una operación anterior.
-- La implementación seleccionada pueda liberarse al finalizar el flujo.
-- Una nueva operación pueda evaluar nuevamente la Feature Flag.
-- El cierre de sesión no permita reutilizar información de otra sesión.
-
-Respeta el contrato de limpieza del SDK.
-
-No elimines estados financieros pendientes de manera indiscriminada.
-
-No interpretes el abandono de una pantalla como confirmación de cancelación de una transacción enviada al servidor.
-
-19. Modelos
-
-Reutiliza los modelos compartidos que continúan formando parte de los contratos públicos de ambos Use Cases.
-
-Utiliza los modelos propios de V2 cuando sus contratos así lo requieran.
-
-No crees typealias para ocultar incompatibilidades entre Legacy y V2.
-
-No modifiques los modelos públicos del SDK desde la aplicación.
-
-Si existe una incompatibilidad, utiliza un mapper o una adaptación de presentación siguiendo los patrones existentes.
-
-Mantén una responsabilidad clara para cada modelo.
-
-20. Dynatrace: investigación aplicada
-
-Utiliza los resultados de la investigación previa sobre Dynatrace.
-
-Revisa especialmente:
-
-- DynatraceHelper.
-- DynatraceActions.RemittanceFlow.
-- SoftTokenProviding.swift.
-- Los tags actuales del flujo de remesas.
-- Los mecanismos existentes para registrar acciones con atributos adicionales.
-
-No crees una nueva infraestructura de monitoreo.
-
-No introduzcas un nuevo servicio de analytics.
-
-No utilices print como sustituto de Dynatrace.
-
-Mantén los mecanismos y convenciones actuales.
-
-21. Dynatrace: identificación de la implementación
-
-Debemos poder identificar qué implementación del módulo está utilizando cada usuario durante el futuro rollout.
-
-Agrega la identificación de entrada al Use Case seleccionado siguiendo el patrón existente de Dynatrace.
-
-El monitoreo debe permitir diferenciar:
-
-- Entrada al flujo Legacy.
-- Entrada al flujo V2.
-- Implementación seleccionada.
-- Valor efectivo de la Feature Flag.
-- Resultados exitosos.
-- Resultados fallidos.
-
-Utiliza nombres y atributos coherentes con las convenciones reales encontradas en el proyecto.
-
-Toma SoftTokenProviding.swift como referencia para comprender cómo se identifica una implementación seleccionada mediante Feature Flags.
-
-No copies nombres relacionados con tokens.
-
-Centraliza los nuevos nombres junto con DynatraceActions.RemittanceFlow cuando corresponda.
-
-No inventes una nueva convención de nomenclatura.
-
-22. Dynatrace: conservar los eventos existentes
-
-Mantén los eventos actuales relacionados con:
-
-- PUNTO DE ENTRADA REMESAS_BURGER MENU.
-- CONSULTA REMESA.
-- ACEPTA REMESA.
-- CAMBIO DIVISAS REMESA.
-- CAMBIO DE DIVISA REMESA EXITOSO.
-- CAMBIO DIVISA REMESA FALLIDO.
-- REMITTANCE ACCEPTANCE.
-- BPD-REMITTANCE-PAYMENT.
-- REMESA BPD PAGADA Y DEPOSITADA.
-- REMESA BPD PAGADA SIN DEPÓSITO.
-- REMESA BPD PAGO FALLIDO.
-- COMPROBANTE REMESA.
-- SELECCION CUENTA DOP.
-- SELECCION CUENTA USD.
-- SELECCION CUENTA EUR.
-- SOLICITUD-REMESA.
-
-Verifica sus nombres exactos dentro del código antes de utilizarlos.
-
-No elimines ni renombres eventos existentes que puedan estar siendo utilizados por dashboards, alertas o métricas de producción.
-
-Adapta el monitoreo para que sea posible diferenciar Legacy de V2 sin romper las métricas históricas.
-
-Evita registrar dos veces una misma acción debido a la coexistencia de delegates y async/await.
-
-23. Dynatrace: errores y privacidad
-
-Garantiza que los errores puedan asociarse a la implementación que los produjo.
-
-Reutiliza los mecanismos existentes de reporte de errores.
-
-No registres información sensible adicional, incluyendo:
-
-- OTP.
-- Tokens.
-- Credenciales.
-- Datos biométricos.
-- Números completos de cuentas.
-- Números de remesas.
-- Información personal del beneficiario.
-- Payloads financieros completos.
-
-No agregues identificadores de alta cardinalidad innecesarios.
-
-Si identificas problemas de privacidad preexistentes en el monitoreo Legacy, repórtalos por separado sin modificar silenciosamente comportamientos fuera del alcance.
-
-24. Preparación para rollout progresivo
-
-La implementación debe quedar preparada para que en el futuro Unleash controle el porcentaje de usuarios que utilizan V2.
-
-No implementes manualmente cálculos de porcentajes, selección aleatoria o segmentación de usuarios.
-
-Esa responsabilidad corresponderá a Unleash.
-
-La aplicación únicamente deberá consumir el valor efectivo de la Feature Flag y mantenerlo consistente durante la operación.
-
-El monitoreo debe permitir comparar Legacy y V2 durante el despliegue progresivo.
-
-No consideres el retorno temporal true como una configuración apta para producción.
-
-25. Solicitud de remesas
-
-Analiza RemittanceRequestView y RemittanceRequestViewModel.
-
-La investigación previa no identificó una operación equivalente del nuevo SDK que requiera migrar este flujo.
-
-Por tanto, conserva su comportamiento actual.
-
-Realiza cambios únicamente si existe una dependencia directa de RemittanceViewModel que resulte afectada por la integración.
-
-No implementes funcionalidades pendientes de solicitud de remesas que estén fuera del alcance.
-
-26. Historical, Retry y Claim
-
-Aunque el SDK expone:
-
-- RemittanceHistoryV2UseCase.
-- RemittanceRetryV2UseCase.
-- RemittanceClaimV2UseCase.
-
-La investigación previa no identificó consumidores activos de estos Use Cases dentro de la aplicación.
-
-No crees nuevas pantallas, ViewModels o flujos para utilizarlos.
-
-Si encuentras consumidores reales que no fueron identificados anteriormente, documenta la evidencia y determina si pertenecen al alcance de esta integración antes de modificarlos.
-
-No instancies Use Cases que no sean utilizados.
-
-27. Componentes compartidos
-
-Ten especial cuidado con:
-
-- PaymentConfirmationView.
-- TokenAuthenticationView.
-- OTPViewModel.
-- PaymentAccountsView.
-- PaymentUtils.
-- PaymentViewModel.
-
-Estos componentes pueden ser utilizados por otros módulos.
-
-Cualquier modificación debe estar estrictamente limitada al flujo de remesas.
-
-No alteres el comportamiento de transferencias, préstamos, tarjetas, pagos de servicios u otras transacciones.
-
-No introduzcas condiciones globales que afecten operaciones ajenas a RemittancePayment.
+Continúa con el prompt anterior. A continuación, te proporciono las secciones restantes desde la sección 28.
 
 28. Pruebas unitarias
 
 Utiliza como referencia las pruebas existentes de RemittanceViewModel.
 
-Agrega las pruebas 
+Agrega las pruebas necesarias para validar la integración sin ejecutar servicios financieros reales.
+
+Cubre como mínimo:
+
+- Feature Flag habilitada y deshabilitada.
+- Selección correcta de Legacy y V2.
+- Conservación de la implementación durante toda la operación.
+- Cambio de Feature Flag durante una operación activa.
+- Preparación exitosa y fallida.
+- Consulta de categorías y sus detalles.
+- Adaptación de resultados.
+- Estados de carga.
+- Propagación de errores.
+- Detección de duplicados.
+- Continuación de operaciones.
+- Autenticación OTP.
+- Biometría, cuando corresponda.
+- Resultado definitivo del pago.
+- Prevención de ejecuciones duplicadas.
+- Manejo de respuestas tardías.
+- Limpieza y abandono del flujo.
+- Identificación de la implementación en Dynatrace.
+- Ausencia de eventos duplicados.
+
+Utiliza mocks siguiendo las convenciones existentes del proyecto.
+
+Mantén las pruebas organizadas y separadas según las responsabilidades de los componentes.
+
+No introduzcas un framework nuevo de pruebas.
+
+No modifiques las pruebas existentes para ocultar regresiones.
+
+29. Validación técnica
+
+Después de implementar, verifica:
+
+- Compilación de la aplicación.
+- Disponibilidad de los Use Cases Legacy y V2.
+- Compatibilidad de las vistas actuales.
+- Compatibilidad de los ViewModels.
+- Compatibilidad de autenticación.
+- Compatibilidad de navegación.
+- Compatibilidad de los modelos.
+- Ausencia de referencias incorrectas.
+- Ausencia de nuevas dependencias.
+- Ausencia de errores de concurrencia identificables.
+- Ausencia de modificaciones innecesarias.
+
+Ejecuta las pruebas unitarias relacionadas con Remittance cuando el entorno lo permita.
+
+Si la compilación está bloqueada por los problemas de Swift Package Manager previamente identificados, reporta el bloqueo exacto y continúa con las demás validaciones posibles.
+
+No vuelvas a modificar CocoaPods, Git, SwiftPM ni la infraestructura de integración local para intentar resolverlo.
+
+La disponibilidad de las interfaces públicas V2 ya fue confirmada. No repitas el proceso de integración local del SDK.
+
+No declares como exitosa una compilación que no haya sido ejecutada correctamente.
+
+30. Criterios de aceptación
+
+La implementación deberá cumplir los siguientes criterios:
+
+1. Las vistas actuales pueden trabajar con Legacy y V2.
+2. Existe una única Feature Flag centralizada para seleccionar el Use Case.
+3. La Feature Flag retorna temporalmente true.
+4. La futura integración dinámica con Unleash requiere únicamente sustituir la evaluación temporal.
+5. El flujo Legacy permanece funcional.
+6. El flujo UIKit permanece intacto.
+7. La Feature Flag redesignedRemittance conserva su comportamiento.
+8. No existen vistas duplicadas.
+9. No existen ViewModels completos duplicados.
+10. V2 utiliza async/await.
+11. Legacy conserva sus mecanismos existentes.
+12. La implementación seleccionada se mantiene durante toda la operación.
+13. OTP y las continuaciones financieras utilizan la implementación correcta.
+14. No existe fallback financiero automático.
+15. No se generan ejecuciones financieras duplicadas.
+16. Dynatrace permite identificar Legacy y V2.
+17. Los eventos históricos de Dynatrace permanecen disponibles.
+18. Los errores pueden asociarse con la implementación que los produjo.
+19. No se registran nuevos datos sensibles.
+20. No se modifican componentes compartidos innecesariamente.
+21. Realm permanece intacto en los mecanismos compartidos de autenticación.
+22. No se agregan dependencias nuevas.
+23. No se modifica el código fuente del SDK.
+24. Las pruebas relacionadas están implementadas y ejecutadas cuando el entorno lo permite.
+25. La compilación completa de la aplicación se valida o su bloqueo queda identificado explícitamente.
+26. No se realizan commits, push, merge ni publicaciones.
+27. Los nuevos archivos mantienen el estilo del proyecto y contienen el encabezado habitual de Xcode con Joscar Mota como autor.
+28. Todo el código, comentarios y documentación técnica dentro del código están en inglés.
+
+31. Informe final
+
+Entrega directamente en el chat un informe detallado con:
+
+- Resumen de implementación.
+- Archivos creados.
+- Archivos modificados.
+- Justificación de cada modificación.
+- Feature Flag implementada.
+- Punto centralizado de evaluación.
+- Procedimiento exacto para conectar posteriormente la Feature Flag con Unleash.
+- Flujo Legacy conservado.
+- Flujo V2 implementado.
+- Adaptaciones de autenticación.
+- Adaptaciones de modelos.
+- Manejo de estados y errores.
+- Manejo del ciclo de vida de las operaciones.
+- Tags y atributos de Dynatrace utilizados.
+- Eventos históricos conservados.
+- Pruebas implementadas.
+- Pruebas ejecutadas.
+- Resultado real de compilación.
+- Riesgos identificados.
+- Limitaciones pendientes.
+- Criterios de aceptación cumplidos y no verificados.
+
+Incluye una matriz de operaciones indicando:
+
+- Operación.
+- Método Legacy.
+- Método V2.
+- Componente responsable.
+- Estado de implementación.
+- Estado de validación.
+
+Clasifica los criterios de aceptación utilizando:
+
+- PASS: implementado y verificado.
+- FAIL: no cumple el criterio.
+- BLOCKED: existe un impedimento técnico.
+- NOT VERIFIED: implementado, pero no validado.
+- N/A: no aplica al flujo actual.
+
+No generes archivos Markdown de documentación dentro del repositorio.
+
+32. Instrucción final
+
+Procede directamente con la implementación utilizando el prompt completo y los resultados de la investigación previa.
+
+No entregues únicamente una propuesta de arquitectura.
+
+No repitas la investigación general que ya realizamos.
+
+Implementa todos los cambios correspondientes al alcance definido.
+
+Trabaja de manera progresiva, manteniendo la compatibilidad con las implementaciones existentes.
+
+No te detengas para solicitar aprobación por decisiones menores de implementación que puedan resolverse siguiendo los patrones actuales.
+
+Detente únicamente ante incompatibilidades financieras, contratos públicos insuficientes o modificaciones de infraestructura compartida que requieran autorización.
+
+Los problemas previamente identificados de CocoaPods y Swift Package Manager quedan fuera del alcance de esta fase. No permitas que estos bloqueos detengan la implementación del código cuando las interfaces públicas necesarias estén disponibles.
+
+El objetivo final es ejecutar RemittancePaymentV2 desde las vistas actuales de la aplicación, mantener Legacy disponible mediante una Feature Flag y preparar Dynatrace para un futuro rollout progresivo en producción.
+
+Comienza la implementación ahora. No necesitas solicitar una nueva confirmación.
